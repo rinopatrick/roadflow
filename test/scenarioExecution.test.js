@@ -40,3 +40,22 @@ describe('scenario fixture topology', () => {
       'the T crossing must be navigable, not merely two overlapping polylines');
   });
 });
+
+describe('two-riverbanks fixture coherence', () => {
+  it('starts with real buildings and bank-local roads, while cross-bank service remains impossible', async () => {
+    const { twoRiverbanks } = await import('../src/content/scenarios.js');
+    const { validateSnapshot, hydrateWorld } = await import('../src/worldSnapshot.js');
+    const { findPath } = await import('../src/pathfinding.js');
+    const scenario = twoRiverbanks();
+    const valid = validateSnapshot(scenario.initialSnapshot);
+    assert.equal(valid.ok, true, JSON.stringify(valid.errors));
+    const world = hydrateWorld(valid.data);
+    assert.ok(world.net.edges.size >= 2, 'each bank needs a real access road');
+    assert.equal(world.eco.buildings.size, 4, 'all four stated buildings must exist');
+    const westHouse = [...world.eco.buildings.values()].find(b => b.type === 'house' && b.x < 0 && b.y > 0);
+    const eastShop = [...world.eco.buildings.values()].find(b => b.type === 'shop' && b.x > 0 && b.y > 0);
+    assert.ok(westHouse && eastShop, 'fixture must contain the stated buildings');
+    assert.equal(findPath(world.net, westHouse.drivewayNode, eastShop.drivewayNode), null,
+      'the river crossing must still be missing before the player builds a bridge');
+  });
+});

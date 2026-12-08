@@ -93,7 +93,10 @@ export function freightBottleneck() {
 /** 4. Two riverbanks: bridge the river; 20 served journeys in 600s. */
 export function twoRiverbanks() {
   const world = baseWorld(44, 'river');
-  // Buildings on both banks; no bridge yet: the objective must NOT hold.
+  // Bank-local access roads stop short of the water; the missing east-west
+  // bridge is the puzzle rather than an accidental absence of the city itself.
+  road(world, [[-390, -180], [-390, 180]]);
+  road(world, [[390, -180], [390, 180]]);
   const w = world;
   const put = (type, x, y) => {
     if (w.terrain.isRoadable(x, y) && w.terrain.isRoadable(x + 20, y)) return w.eco.place(type, x, y);
