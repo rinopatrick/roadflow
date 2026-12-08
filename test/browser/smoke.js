@@ -199,6 +199,8 @@ test('an active trip survives a save and reload', async () => {
     if (!homes.length || !shops.length) return { error: 'fixture has no home/shop pair' };
     const car = s.traffic.spawn(homes[0].drivewayNode, shops[0].drivewayNode);
     if (!car) return { error: 'spawn refused' };
+    const journey = s.services.demand.request({ kind: 'shopping', origin: homes[0].id, now: s.traffic.time });
+    if (!journey) return { error: `service demand refused: ${s.services.demand.lastRefusal}` };
     for (let i = 0; i < 30; i++) s.traffic.update(1 / 60);
     return { id: car.id, step: car.step, s: car.s };
   });
@@ -206,6 +208,11 @@ test('an active trip survives a save and reload', async () => {
 
   await menuAction(page, 'btnSave');
   await page.waitForTimeout(300);
+  const serviceRows = await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('roadflow.save'));
+    return d.extensions?.services?.demand?.journeys?.length ?? 0;
+  });
+  assert.ok(serviceRows > 0, 'canonical saves must include live city-service demand state');
   await menuAction(page, 'btnLoad');
   await page.waitForTimeout(600);
 

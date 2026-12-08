@@ -5,11 +5,15 @@ collision bug open); lower-severity items carry reproduction + workaround.
 
 ## Simulation
 
-- Long-truck rear sweep: connector reservations release at edge transition;
-  a 12wu truck's rear may physically overlap the conflict zone for a moment at
-  saturated junctions. Follower gaps bound the window; no collision observed in
-  fixtures. (S06.2 note in `src/traffic.js`.)
-- No bicycles or rail. Walking covers access; transit is buses only.
+- Ramp rendering is only partly height-aware. Picking now evaluates the height
+  at the clicked arc position, and tunnel decks no longer draw in the normal
+  elevated pass, but ramp casing/fill ordering is still not split into exact
+  monotonic height samples.
+- Transit, walking, incidents, scenarios, experiments, budgets, and the local
+  scenario editor are not playable shipped systems in this candidate. Their
+  engines or fixtures are partial scaffolding and must not be advertised as
+  completed gameplay.
+- No bicycles or rail.
 - Offline PWA deferred: local server support ships first (`OFFLINE_STATUS`).
 
 ## Platform
@@ -21,7 +25,7 @@ collision bug open); lower-severity items carry reproduction + workaround.
 
 ## Content
 
-- 8 scenarios ship; local editor shares files (no upload service, by design).
+- Scenario fixtures exist, but reference solutions are mostly empty and unexecuted; no scenario set is release-grade.
 - Difficulty numbers are tuning defaults with fixture evidence, not final
   balance claims; S06.5 pacing targets 3–5 min first level-up for a competent
   tutorial city, operator-approved from play, not traces alone.

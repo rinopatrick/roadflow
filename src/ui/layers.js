@@ -20,6 +20,24 @@ export function initLayers({ onChange } = {}) {
   buttons.innerHTML = '';
   legend.innerHTML = '';
 
+  // Elevation picking is not an analytic overlay. It answers the S05 question
+  // “which deck does a click inspect?” and therefore lives beside the layer
+  // controls, with a text label rather than a colour-only affordance.
+  const pickLabel = document.createElement('span');
+  pickLabel.className = 'pick-label';
+  pickLabel.textContent = 'Pick';
+  buttons.appendChild(pickLabel);
+  for (const level of [{ z: 0, label: 'Ground' }, { z: 12, label: 'Bridge' }, { z: -12, label: 'Tunnel' }]) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'layer-btn pick-btn';
+    btn.dataset.pickZ = String(level.z);
+    btn.textContent = level.label;
+    btn.title = `Inspect roads on the ${level.label.toLowerCase()} level; repeat-click an overlap to cycle`;
+    btn.addEventListener('click', () => ui.set({ pickZ: level.z }));
+    buttons.appendChild(btn);
+  }
+
   for (const layer of LAYERS) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -58,6 +76,11 @@ export function initLayers({ onChange } = {}) {
       block.hidden = block.dataset.legend !== state.overlay;
     }
     legend.hidden = state.overlay === null;
+    for (const btn of buttons.querySelectorAll('[data-pick-z]')) {
+      const on = Number(btn.dataset.pickZ) === state.pickZ;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
   };
   ui.subscribe(sync);
   sync(ui.snapshot());

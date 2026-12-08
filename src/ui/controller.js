@@ -8,7 +8,7 @@
 // disagree.
 //
 // It is deliberately a module singleton. There is exactly one interface.
-const FIELDS = ['activeTool', 'openCategory', 'openPanel', 'overlay', 'dialog'];
+const FIELDS = ['activeTool', 'openCategory', 'openPanel', 'overlay', 'dialog', 'pickZ'];
 
 const state = {
   activeTool: 'road',
@@ -16,6 +16,7 @@ const state = {
   openPanel: null,   // 'inspect' | 'menu' | null — panels are exclusive
   overlay: null,     // 'traffic' | 'access' | 'pollution' — wired to the renderer in S02.2b
   dialog: null,      // 'help' | null — a modal, so shortcuts are suppressed while set
+  pickZ: 0,
 };
 
 const listeners = new Set();
@@ -26,6 +27,7 @@ export const ui = {
   get openPanel() { return state.openPanel; },
   get overlay() { return state.overlay; },
   get dialog() { return state.dialog; },
+  get pickZ() { return state.pickZ; },
 
   /** A copy, so a reader cannot mutate the state behind the setter's back. */
   snapshot() { return { ...state }; },

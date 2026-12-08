@@ -23,6 +23,7 @@ import { ConstructionCursor, arrowDirection } from './construction.js';
 import { createHistory, COMMAND_KIND } from './worldCommands.js';
 import { createCityServices } from './cityServices.js';
 import { evaluateRoadDraft, DRAFT_MODE } from './roadDraft.js';
+import { pickEdgeAt } from './picking.js';
 import { evaluateGridDraft } from './gridDraft.js';
 import { roadDimensions } from './roadProfiles.js';
 import {
@@ -143,7 +144,7 @@ function fitCity() {
  */
 function getWorld() {
   return {
-    terrain, net, traffic, eco, ids,
+    terrain, net, traffic, eco, ids, services,
     camera: renderer.cam,
     settings: { speed, audio: audioEnabled() },
   };
@@ -712,6 +713,7 @@ function openRoadInspect(edge) {
   });
 }
 
+let lastEdgePick = null;
 function select(x, y) {
   // building first
   for (const b of eco.buildings.values()) {
@@ -738,23 +740,27 @@ function select(x, y) {
     `);
     return;
   }
-  // An edge: the road inspector, which is also where upgrades live.
-  let best = null;
-  let bd = 10 / renderer.cam.zoom;
-  for (const e of net.edges.values()) {
-    if (!Array.isArray(e.pts) || e.pts.length < 2) continue;
-    let nearest = Infinity;
-    for (let i = 1; i < e.pts.length; i++) {
-      nearest = Math.min(nearest, distToSegment(x, y, e.pts[i - 1], e.pts[i]));
-    }
-    if (nearest < bd) { bd = nearest; best = e; }
-  }
-  if (best) {
-    selected = { kind: 'edge', id: best.id };
-    openRoadInspect(best);
+  // An edge: the road inspector, which is also where upgrades live. Height is
+  // evaluated at the picked arc position, so a ramp is not treated as wholly
+  // ground or wholly elevated. A repeated click at the same overlap is the
+  // explicit cycle-overlapping-target action.
+  const radius = 10 / renderer.cam.zoom;
+  const repeat = lastEdgePick && Math.hypot(x - lastEdgePick.x, y - lastEdgePick.y) <= radius;
+  const cycle = repeat ? lastEdgePick.cycle + 1 : 0;
+  const hit = pickEdgeAt(net, x, y, {
+    z: ui.pickZ,
+    radius,
+    cycle,
+    cycleAcrossLayers: repeat,
+  });
+  if (hit) {
+    lastEdgePick = { x, y, cycle };
+    selected = { kind: 'edge', id: hit.edge.id };
+    openRoadInspect(hit.edge);
     return;
   }
 
+  lastEdgePick = null;
   selected = null;
   closeInspect();
 }
@@ -1060,7 +1066,7 @@ function boot() {
   // precisely and exercise storage directly. Read/write only; gameplay never
   // reads from __rf.
   window.__rf = {
-    get state() { return { net, eco, traffic, terrain }; },
+    get state() { return { net, eco, traffic, terrain, services }; },
     get renderer() { return renderer; },
     get world() { return getWorld(); },
     // The UI controller, so browser tests can assert the single owner rather

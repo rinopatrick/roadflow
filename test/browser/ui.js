@@ -625,7 +625,7 @@ test('ui: the interface has a single owner for the active tool', async () => {
   const { page } = game;
   const fields = await page.evaluate(() => Object.keys(window.__rf.ui.snapshot()).sort());
   assert.deepEqual(fields,
-    ['activeTool', 'dialog', 'openCategory', 'openPanel', 'overlay'].sort(),
+    ['activeTool', 'dialog', 'openCategory', 'openPanel', 'overlay', 'pickZ'].sort(),
     `controller state must hold exactly the DESIGN fields, got ${fields.join(', ')}`);
 
   await selectTool(page, 'shop');
@@ -641,6 +641,19 @@ test('ui: the interface has a single owner for the active tool', async () => {
     `exactly one tool may be pressed, got ${agreement.pressed.join(', ') || 'none'}`);
   assert.match(agreement.canvasClass, /tool-shop/,
     `the canvas class must follow the controller, got "${agreement.canvasClass}"`);
+});
+
+test('ui: elevation picking is explicit and owned by the controller', async () => {
+  const { page } = game;
+  const levels = await page.evaluate(() => [...document.querySelectorAll('[data-pick-z]')].map(b => ({
+    z: Number(b.dataset.pickZ), label: b.textContent.trim(), pressed: b.getAttribute('aria-pressed'),
+  })));
+  assert.deepEqual(levels.map(l => l.z), [0, 12, -12], 'ground, bridge and tunnel picking levels must be visible');
+  assert.equal(levels.find(l => l.z === 0)?.pressed, 'true', 'ground must be the default picking layer');
+
+  await page.click('[data-pick-z="12"]');
+  assert.equal(await page.evaluate(() => window.__rf.ui.pickZ), 12, 'the control must write controller state');
+  assert.equal(await page.getAttribute('[data-pick-z="12"]', 'aria-pressed'), 'true', 'the pressed state must follow the controller');
 });
 
 test('ui: the controller refuses unknown state keys', async () => {

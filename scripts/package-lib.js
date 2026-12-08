@@ -39,6 +39,7 @@ export const PACKAGE_ALLOWLIST = [
   'src/menuBindings.js',
   'src/metrics.js',
   'src/pathfinding.js',
+  'src/picking.js',
   'src/render.js',
   'src/render/buildings.js',
   'src/render/junctions.js',

@@ -22,6 +22,13 @@ import {
   capForNode, junctionFootprint, edgeEndTrims, shadowOffset, offsetInRotatedFrame,
 } from './render/junctions.js';
 
+export function renderGradeBucket(edge) {
+  const kind = edge?.grade?.kind ?? 'ground';
+  if (kind === 'tunnel') return 'underground';
+  if (kind === 'ground') return 'ground';
+  return 'elevated';
+}
+
 const UI_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 
 /**
@@ -273,7 +280,11 @@ export class Renderer {
     // junction interiors), then the junction footprints themselves.
     const ground = [], elevated = [];
     for (const edge of net.edges.values()) {
-      ((edge.grade?.kind ?? 'ground') === 'ground' ? ground : elevated).push(edge);
+      const bucket = renderGradeBucket(edge);
+      if (bucket === 'ground') ground.push(edge);
+      else if (bucket === 'elevated') elevated.push(edge);
+      // Underground geometry is deliberately absent from the normal road passes;
+      // the underground overlay/selection pass draws its muted alignment below.
     }
     const deckShadow = (edge) => {
       if ((edge.grade?.kind ?? 'ground') !== 'bridge') return;
