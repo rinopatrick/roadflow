@@ -51,6 +51,7 @@ export const PACKAGE_ALLOWLIST = [
   'src/roadProfiles.js',
   'src/rules.js',
   'src/save.js',
+  'src/scenarioSchema.js',
   'src/scenarios.js',
   'src/signals.js',
   'src/simulationClock.js',

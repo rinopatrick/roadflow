@@ -42,12 +42,15 @@ import { buildToolbar, setTool, TOOLS } from './ui/toolbar.js';
 import { createHud } from './ui/hud.js';
 import { initMenu, openHelp, closeHelp } from './ui/menu.js';
 import { initLayers } from './ui/layers.js';
+import { loadScenarioWorld, updateScenarioSession } from './scenarios.js';
+import { firstConnection } from './content/scenarios.js';
 
 const canvas = document.getElementById('game');
 const renderer = new Renderer(canvas);
 
 // ---- game state ----
 let terrain, net, traffic, eco, services;
+let scenarioSession = null;
 let ids = createIdSource();   // world-owned ID source (deterministic, collision-free)
 let speed = 1;
 let currentDifficulty = 'normal';
@@ -158,6 +161,7 @@ function getWorld() {
     terrain, net, traffic, eco, ids, services,
     camera: renderer.cam,
     settings: { speed, audio: audioEnabled(), difficulty: currentDifficulty },
+    ...(scenarioSession ? { scenario: scenarioSession } : {}),
   };
 }
 
@@ -175,6 +179,7 @@ function replaceWorld(world) {
   eco = world.eco;
   ids = world.ids;
   services = world.services ?? createCityServices({ terrain, net, traffic, eco, ids, settings: world.settings });
+  scenarioSession = world.scenario ?? null;
   if (world.services) services.world = { ...services.world, settings: world.settings };
 
   // The renderer holds `cam` by reference; copy the values into it so existing
@@ -236,6 +241,15 @@ function loadFromSave({ source = 'manual' } = {}) {
     toast(`City loaded with ${result.warnings.length} note${result.warnings.length === 1 ? '' : 's'}.`, 'warn');
   }
   return true;
+}
+
+function startFirstScenario() {
+  const world = loadScenarioWorld(firstConnection());
+  world.settings = { ...world.settings, speed, audio: audioEnabled() };
+  replaceWorld(world);
+  history.clear();
+  updateHistoryButtons();
+  toast('Scenario started — First Connection: serve one journey.');
 }
 
 // ---------- inventory and progression ----------
@@ -958,6 +972,9 @@ function updateBatchUI() {
 const clock = createSimulationClock((dt) => {
   traffic.update(dt);
   services.update(dt);
+  if (updateScenarioSession(getWorld())?.completed) {
+    toast('Scenario complete — First Connection!', 'warn');
+  }
   // Pre-S06 saves may still contain queued legacy returns. Drain them once;
   // new outbound and return legs are both DemandManager journeys.
   if (eco.pendingReturnCount > 0) eco.processReturns(dt, (from, to) => traffic.spawn(from, to));
@@ -1060,7 +1077,7 @@ function boot() {
   // DOM bindings: menu/toolbar, template panel, start screen.
   // ctx is the only bridge — no world logic leaves main.js.
   const ctx = {
-    getWorld, replaceWorld, newGame, loadFromSave, runCommand, undo, redo,
+    getWorld, replaceWorld, newGame, loadFromSave, runCommand, undo, redo, startFirstScenario,
     fitCity, updateHistoryButtons, updateTutorial,
     setSpeed, applyAudio,
     isSoundEnabled: () => audioEnabled(),

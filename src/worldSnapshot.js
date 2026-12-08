@@ -29,6 +29,7 @@ import { TrafficSim, Car, getCarIdCounter, setCarIdCounter } from './traffic.js'
 import { createIdSource, makeRng } from './core.js';
 import { createCityServices } from './cityServices.js';
 import { validateGrade, JUNCTION_Z_TOL } from './grades.js';
+import { validObjectiveShape } from './scenarioSchema.js';
 
 /** Current snapshot schema version. v6 carries scenario state (S07.1). */
 export const SNAPSHOT_VERSION = 6;
@@ -138,6 +139,9 @@ export function serializeWorld(world) {
         id: world.scenario.id,
         ledger: [...(world.scenario.ledger ?? [])],
         granted: [...(world.scenario.granted ?? [])],
+        status: world.scenario.status ?? 'active',
+        since: [...(world.scenario.since ?? [])],
+        objectives: (world.scenario.objectives ?? []).map(o => ({ ...o })),
       } : undefined,
       // S07.5 transit lines ride extensions: id, stops, headway, buses,
       // queues per stop. Riders are journeys; ownership via line + stop.
@@ -394,6 +398,28 @@ export function validateSnapshot(raw) {
     }
   }
 
+  const scenario = data.extensions?.scenario;
+  if (scenario !== undefined) {
+    if (!isObject(scenario) || typeof scenario.id !== 'string' || !scenario.id) {
+      return fail('scenario state is malformed');
+    }
+    if (!['active', 'completed'].includes(scenario.status ?? 'active')) {
+      return fail('scenario status is malformed');
+    }
+    for (const key of ['ledger', 'granted']) {
+      if (scenario[key] !== undefined && (!Array.isArray(scenario[key]) || scenario[key].some(v => typeof v !== 'string'))) {
+        return fail(`scenario ${key} is malformed`);
+      }
+    }
+    if (scenario.since !== undefined && (!Array.isArray(scenario.since) || scenario.since.some(v => v !== null && !Number.isFinite(v)))) {
+      return fail('scenario objective timing is malformed');
+    }
+    if (scenario.objectives !== undefined
+      && (!Array.isArray(scenario.objectives) || scenario.objectives.some(o => !validObjectiveShape(o)))) {
+      return fail('scenario objective state is malformed');
+    }
+  }
+
   return { ok: true, data: normalise(data, version, seed, warnings), warnings };
 }
 
@@ -588,6 +614,17 @@ export function hydrateWorld(data, hooks = {}) {
   if (data.extensions?.services) services.restore(data.extensions.services);
   services.bindVehicles();
 
+  const rawScenario = data.extensions?.scenario;
+  const scenario = rawScenario && typeof rawScenario.id === 'string' ? {
+    id: rawScenario.id,
+    status: rawScenario.status === 'completed' ? 'completed' : 'active',
+    ledger: new Set(Array.isArray(rawScenario.ledger) ? rawScenario.ledger.filter(v => typeof v === 'string') : []),
+    granted: new Set(Array.isArray(rawScenario.granted) ? rawScenario.granted.filter(v => typeof v === 'string') : []),
+    since: Array.isArray(rawScenario.since) ? rawScenario.since.map(v => Number.isFinite(v) ? v : null) : [],
+    objectives: Array.isArray(rawScenario.objectives) ? rawScenario.objectives.map(o => ({ ...o })) : [],
+  } : null;
+  const liveScenario = scenario?.objectives?.length ? scenario : null;
+
   return {
     terrain,
     net,
@@ -595,6 +632,7 @@ export function hydrateWorld(data, hooks = {}) {
     eco,
     ids,
     services,
+    ...(liveScenario ? { scenario: liveScenario } : {}),
     camera: { ...data.camera },
     settings: { ...data.settings },
   };

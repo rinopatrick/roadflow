@@ -38,7 +38,8 @@ describe('S08.3 packaging', () => {
   it('every module in the main.js import closure is allowlisted', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
-    const ROOT = new URL('../', import.meta.url).pathname;
+    const { fileURLToPath } = await import('node:url');
+    const ROOT = fileURLToPath(new URL('../', import.meta.url));
     const seen = new Set(['index.html']);
     const walk = (f) => {
       if (seen.has(f)) return;

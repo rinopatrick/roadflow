@@ -61,6 +61,7 @@ export function initMenu(handlers) {
   item('btnLoad', handlers.onLoad);
   item('btnExport', handlers.onExport);
   item('btnRecover', handlers.onRecover);
+  item('btnScenario', handlers.onScenario);
   item('btnNew', handlers.onNewMap);
   item('btnHelp', openHelp);
   item('btnImport', () => importInput.click());

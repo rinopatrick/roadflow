@@ -50,3 +50,29 @@ test('new-city setup drives profile, difficulty and starting inventory', async (
   assert.equal(state.batch.depot, 1);
   await page.screenshot({ path: `${shots}/start-options.png` });
 });
+
+test('first-connection scenario starts from the real menu and completes through ordinary play', async () => {
+  const { page } = game;
+  if (await page.locator('#help.open').count()) {
+    if (await page.locator('#btnSandbox').isVisible().catch(() => false)) await page.click('#btnSandbox');
+    else await page.mouse.click(4, 4);
+  }
+  await page.waitForFunction(() => !document.getElementById('help').classList.contains('open'), null, { timeout: 5000 });
+  await page.click('#menubtn');
+  await page.click('#btnScenario');
+  await page.waitForFunction(() => window.__rf.world.scenario?.id === 'first-connection'
+    && window.__rf.world.scenario.status === 'active', null, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => window.__rf.state.eco.buildings.size), 1,
+    'scenario starts with only the stated house');
+
+  await page.click('[data-speed="8"]');
+  const placed = await page.evaluate(() => {
+    const r = window.__rf.runCommand({ kind: 'placeBuilding', type: 'shop', x: 120, y: 40 });
+    return { ok: !!r?.ok, reason: r?.reason ?? null };
+  });
+  assert.ok(placed?.ok, 'ordinary command placement succeeds');
+
+  await page.waitForFunction(() => window.__rf.world.scenario?.status === 'completed', null, { timeout: 35000 });
+  assert.match(await page.locator('#toasts').innerText(), /Scenario complete/i);
+  await page.screenshot({ path: `${shots}/first-connection-complete.png` });
+});

@@ -5,6 +5,7 @@ import { PROFILES } from './mapProfiles.js';
 import { DIFFICULTIES } from './rules.js';
 import { Terrain } from './terrain.js';
 import { starterRegion } from './camera.js';
+import { ui } from './ui/controller.js';
 
 export function normaliseNewGameOptions({ seedText = '', profile = 'plains', difficulty = 'normal', fallbackSeed = 1 } = {}) {
   const parsed = /^\d+$/.test(String(seedText).trim()) ? parseInt(String(seedText).trim(), 10) : fallbackSeed;
@@ -16,7 +17,7 @@ export function normaliseNewGameOptions({ seedText = '', profile = 'plains', dif
 }
 
 export function showStartScreen(visible) {
-  document.getElementById('help').classList.toggle('open', visible);
+  ui.set({ dialog: visible ? 'help' : null });
 }
 
 function readStartOptions() {

@@ -61,6 +61,12 @@ export function menuHandlers(ctx) {
       if (ctx.loadFromSave({ source: 'backup' })) toast('Recovered the previous save.');
       sfx.click();
     },
+    onScenario: () => {
+      ctx.startFirstScenario();
+      ctx.clearHistory();
+      ctx.updateHistoryButtons();
+      sfx.click();
+    },
     onNewMap: () => {
       if (ctx.isDirty() && !confirm('Start a new map? Unsaved progress is lost.')) return;
       ctx.newGame();

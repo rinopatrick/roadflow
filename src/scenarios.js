@@ -8,24 +8,11 @@
 import { validateSnapshot, hydrateWorld } from './worldSnapshot.js';
 import { createHistory } from './worldCommands.js';
 
-export const SCENARIO_VERSION = 1;
+import {
+  SCENARIO_VERSION, ALLOWED_METRICS, ALLOWED_OPS, ALLOWED_EVENT_KINDS,
+} from './scenarioSchema.js';
 
-export const ALLOWED_METRICS = [
-  'served',         // completed journeys
-  'unmetFreight',   // pending freight shipments
-  'trips',          // completed vehicle trips
-  'level',          // city level
-  'satisfaction',   // mean home satisfaction
-  'cancelled',      // cancelled journeys
-];
-
-export const ALLOWED_OPS = ['>=', '<=', '==', '>', '<'];
-
-export const ALLOWED_EVENT_KINDS = [
-  'demand-surge',   // {origin, count}
-  'road-closure',   // {edgeId}
-  'notice',         // {text}
-];
+export { SCENARIO_VERSION, ALLOWED_METRICS, ALLOWED_OPS, ALLOWED_EVENT_KINDS };
 
 const fail = (reason) => { throw new Error(reason); };
 
@@ -121,6 +108,50 @@ export function validateScenario(raw) {
   return { ok: true };
 }
 
+
+
+/** Creates the live session record owned by a world while a scenario is active. */
+export function createScenarioSession(scenario) {
+  return {
+    id: scenario.id,
+    status: 'active',
+    ledger: new Set(),
+    granted: new Set(),
+    since: scenario.objectives.map(() => null),
+    objectives: scenario.objectives.map(o => ({ ...o })),
+  };
+}
+
+/** Hydrates a validated scenario snapshot and attaches its live session state. */
+export function loadScenarioWorld(scenario) {
+  const valid = validateScenario(scenario);
+  if (!valid.ok) throw new Error(`invalid scenario: ${valid.reason}`);
+  const snapshot = validateSnapshot(JSON.parse(JSON.stringify(scenario.initialSnapshot)));
+  if (!snapshot.ok) throw new Error(`invalid scenario snapshot: ${snapshot.errors.join('; ')}`);
+  const world = hydrateWorld(snapshot.data);
+  world.scenario = createScenarioSession(scenario);
+  return world;
+}
+
+/**
+ * Advances objective truth for the session owned by a live world. Completion is
+ * a one-way state transition; callers can observe the returned edge exactly once.
+ */
+export function updateScenarioSession(world) {
+  const session = world?.scenario;
+  if (!session || session.status !== 'active') return null;
+  const state = measureScenarioState(world);
+  const results = session.objectives.map((objective, i) => {
+    const holds = checkObjective({ ...objective, windowSeconds: 0 }, { ...state, since: state.time }).ok;
+    session.since[i] = holds ? (session.since[i] ?? state.time) : null;
+    return checkObjective(objective, { ...state, since: session.since[i] ?? state.time });
+  });
+  if (results.every(r => r.ok)) {
+    session.status = 'completed';
+    return { completed: true, objectives: results, state };
+  }
+  return { completed: false, objectives: results, state };
+}
 
 /** Metrics a scenario objective is allowed to read, measured from the live world. */
 export function measureScenarioState(world) {
