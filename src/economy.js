@@ -19,7 +19,7 @@ export const BUILDING_DEFS = {
 };
 
 export { MILESTONES } from './rules.js';
-import { levelForXp, grantFor } from './rules.js';
+import { levelForXp, grantFor, rulesFor } from './rules.js';
 
 /** Legacy formula, kept for migrateXp reference only. New code uses MILESTONES. */
 export const LEVEL_XP = (lvl) => 300 * lvl * lvl; // cumulative XP for level `lvl`
@@ -40,7 +40,7 @@ export class Economy {
     this.buildings = new Map();
     this.xp = 0;
     this.level = 1;
-    this.batch = { house: 4, shop: 2, factory: 1 }; // buildings available to place
+    this.batch = { ...rulesFor('normal').startBatch }; // buildings available to place
     this.onLevelUp = null;
     this.onToast = null;
     this._tripTimer = 0;

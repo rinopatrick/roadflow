@@ -52,9 +52,10 @@ describe('S06.1 demand integration', () => {
     const j1 = d.request({ kind: 'work', origin: w.h1.id });
     const j2 = d.request({ kind: 'work', origin: w.h2.id });
     assert.ok(j1 && j2, 'both admitted (factory has 6 jobs)');
-    assert.equal(j1.destination, w.f1.id);
-    assert.equal(j2.destination, w.f1.id);
-    assert.equal(d.reservedAt(w.f1.id), 2);
+    assert.equal(j1.destination, j2.destination, 'both choose the same cheapest workplace');
+    assert.ok(['factory', 'shop'].includes(w.eco.buildings.get(j1.destination).type),
+      'shops and factories are both valid workplaces');
+    assert.equal(d.reservedAt(j1.destination, 'work'), 2);
     // Workers assigned: global conservation afterwards.
     w.eco.assignWorker(w.h1.id, w.f1.id);
     w.eco.assignWorker(w.h2.id, w.f1.id);

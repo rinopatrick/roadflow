@@ -21,6 +21,7 @@ import { boundsOfWorld, fitBounds, starterRegion } from './camera.js';
 import { tutorialStep, tutorialWorldSnapshot } from './tutorial.js';
 import { ConstructionCursor, arrowDirection } from './construction.js';
 import { createHistory, COMMAND_KIND } from './worldCommands.js';
+import { createCityServices } from './cityServices.js';
 import { evaluateRoadDraft, DRAFT_MODE } from './roadDraft.js';
 import { evaluateGridDraft } from './gridDraft.js';
 import { roadDimensions } from './roadProfiles.js';
@@ -43,7 +44,7 @@ const canvas = document.getElementById('game');
 const renderer = new Renderer(canvas);
 
 // ---- game state ----
-let terrain, net, traffic, eco;
+let terrain, net, traffic, eco, services;
 let ids = createIdSource();   // world-owned ID source (deterministic, collision-free)
 let speed = 1;
 let draft = [];            // road draft control points (raw, unsnapped)
@@ -161,6 +162,7 @@ function replaceWorld(world) {
   traffic = world.traffic;
   eco = world.eco;
   ids = world.ids;
+  services = world.services ?? createCityServices({ terrain, net, traffic, eco, ids });
 
   // The renderer holds `cam` by reference; copy the values into it so existing
   // references stay valid instead of being replaced.
@@ -248,7 +250,7 @@ function depletionMessage(type) {
 function describeTool(id) {
   const tool = TOOLS.find(t => t.id === id);
   if (!tool) return '';
-  const isBuilding = id === 'house' || id === 'shop' || id === 'factory';
+  const isBuilding = ['house', 'shop', 'factory', 'depot', 'park'].includes(id);
   if (isBuilding && (eco?.batch?.[id] ?? 0) <= 0) {
     return `${depletionMessage(id)}  (${tool.key})`;
   }
@@ -476,7 +478,7 @@ function handlePrimary(wx, wy) {
     }
     case 'roundabout': placeRoundabout(wx, wy); break;
     case 'light': placeLight(wx, wy); break;
-    case 'house': case 'shop': case 'factory': placeBuilding(ui.activeTool, wx, wy); break;
+    case 'house': case 'shop': case 'factory': case 'depot': case 'park': placeBuilding(ui.activeTool, wx, wy); break;
     case 'bulldoze': bulldoze(wx, wy); break;
     case 'select': select(wx, wy); break;
   }
@@ -892,6 +894,16 @@ function refreshLegend() {
       [ACCESS_STATE.REACHABLE]: summary.reachable,
       [ACCESS_STATE.UNREACHABLE]: summary.unreachable,
     };
+  } else if (ui.overlay === 'air') {
+    let smog = 0;
+    for (const b of eco.buildings.values()) {
+      if (b.type === 'factory' && services.environment.airAt(b.x, b.y) > 0.02) smog++;
+    }
+    stats.air = { clean: Math.max(0, [...eco.buildings.values()].filter(b => b.type === 'factory').length - smog), smog };
+  } else if (ui.overlay === 'noise') {
+    let loud = 0;
+    for (const v of services.environment.noiseGrid.values()) if (v > 0.02) loud++;
+    stats.noise = { quiet: loud === 0 ? 0 : undefined, loud };
   }
   layersUI.refresh(stats);
 }
@@ -903,7 +915,7 @@ function updateBatchUI() {
   // One stock source: the toolbar badges are the only inventory display. The
   // hidden #batch container that duplicated these numbers was removed with its
   // last reader.
-  for (const type of ['house', 'shop', 'factory']) {
+  for (const type of ['house', 'shop', 'factory', 'depot', 'park']) {
     const badge = document.getElementById('badge_' + type);
     if (!badge) continue;
     const stock = eco.batch[type] || 0;
@@ -925,8 +937,10 @@ function updateBatchUI() {
 // instead of a second counter that could drift out of step.
 const clock = createSimulationClock((dt) => {
   traffic.update(dt);
-  eco.update(dt, traffic, (from, to) => traffic.spawn(from, to));
-  eco.processReturns(dt, (from, to) => traffic.spawn(from, to));
+  services.update(dt);
+  // Pre-S06 saves may still contain queued legacy returns. Drain them once;
+  // new outbound and return legs are both DemandManager journeys.
+  if (eco.pendingReturnCount > 0) eco.processReturns(dt, (from, to) => traffic.spawn(from, to));
   eco.checkLevelUp();
 });
 

@@ -30,6 +30,8 @@ export const ICONS = {
   shop: '<path d="M4 9.5h16v10H4z"/><path d="M3 9.5l1.5-4h15l1.5 4"/>'
     + '<path d="M9.5 19.5v-5h5v5"/>',
   factory: '<path d="M3 19.5V11l5 3v-3l5 3v-3l5 3v5.5z"/><path d="M17.5 11V4.5h3V11"/>',
+  depot: '<path d="M4 19.5v-10h16v10"/><path d="M4 9.5l8-5 8 5"/><path d="M8 19.5v-5h8v5"/><path d="M8 16.5h8"/>',
+  park: '<circle cx="9" cy="9" r="4"/><path d="M9 13v7"/><path d="M15 20h5"/><path d="M4 20h3"/>',
   bulldoze: '<path d="M12 3.5v8"/><path d="M8.5 8L12 11.5 15.5 8"/>'
     + '<path d="M4.5 19.5h15"/><path d="M6.5 19.5v-3.5h11v3.5"/>',
 
@@ -61,7 +63,7 @@ export const ICONS = {
 /** Ids the current UI must render (DESIGN §2), asserted by test/browser/ui.js. */
 export const REQUIRED_ICON_IDS = [
   'select', 'road', 'avenue', 'highway', 'roundabout', 'light',
-  'house', 'shop', 'factory', 'bulldoze', 'save', 'load',
+  'house', 'shop', 'factory', 'depot', 'park', 'bulldoze', 'save', 'load',
   'close', 'help', 'menu',
   // DESIGN section 2 requires an icon for layers and for sound.
   'layers', 'sound', 'mute', 'fit', 'undo', 'redo',

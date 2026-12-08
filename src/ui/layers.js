@@ -77,6 +77,10 @@ export function initLayers({ onChange } = {}) {
       for (const band of LAYERS[0].legend) set(`traffic-${band.key}`, traffic[band.key]);
       const access = stats.access ?? {};
       for (const entry of LAYERS[1].legend) set(`access-${entry.key}`, access[entry.key]);
+      const air = stats.air ?? {};
+      for (const entry of LAYERS[3].legend) set(`air-${entry.key}`, air[entry.key]);
+      const noise = stats.noise ?? {};
+      for (const entry of LAYERS[4].legend) set(`noise-${entry.key}`, noise[entry.key]);
     },
   };
 }

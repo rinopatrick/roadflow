@@ -16,6 +16,7 @@ export const PACKAGE_ALLOWLIST = [
   'src/audio.js',
   'src/budget.js',
   'src/camera.js',
+  'src/cityServices.js',
   'src/construction.js',
   'src/constructionEdits.js',
   'src/core.js',

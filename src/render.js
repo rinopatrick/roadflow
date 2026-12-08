@@ -8,6 +8,7 @@ import { getLegacyPhase } from './signals.js';
 import { BUILDING_DEFS } from './economy.js';
 import { UI_TOKENS, alpha } from './uiTokens.js';
 import { trafficOverlay, ACCESS_STATE } from './layers.js';
+import { ENV_LIMITS } from './environment.js';
 import { laneMarkings, trimPolyline, trimPolylineEnds, offsetPolyline } from './render/markings.js';
 import { worldToCss, worldToDevice, cssToWorld, zoomAtPointer } from './camera.js';
 import {
@@ -334,6 +335,8 @@ export class Renderer {
     // the toggle control and the drawing can never disagree.
     if (state.overlay === 'traffic') this._drawTrafficOverlay(ctx, net, zoom);
     else if (state.overlay === 'access') this._drawAccessOverlay(ctx, state.accessStates, eco, zoom);
+    else if (state.overlay === 'air') this._drawEnvironmentOverlay(ctx, eco, zoom, 'air');
+    else if (state.overlay === 'noise') this._drawEnvironmentOverlay(ctx, eco, zoom, 'noise');
 
     // inspect highlight
     if (state.selected) this._drawSelection(ctx, state.selected, zoom, net, eco);
@@ -976,6 +979,8 @@ export class Renderer {
       house: { top: '#8fc66a', side: '#6da24d', roof: '#7ab457' },
       shop: { top: '#5b8fd9', side: '#4272b5', roof: '#4f80c9' },
       factory: { top: '#9a9a97', side: '#7d7d7a', roof: '#e8975a' },
+      depot: { top: '#b98d54', side: '#8f683c', roof: '#d6aa68' },
+      park: { top: '#77ad67', side: '#5d8f51', roof: '#9cc88b' },
     }[b.type];
 
     // Orientation comes from the driveway, not from the stored cosmetic rot:
@@ -1158,6 +1163,59 @@ export class Renderer {
       ctx.lineWidth = (unreachable ? 2.4 : 1.4) * zoom;
       ctx.strokeStyle = unreachable ? ACCESS_OVERLAY_STYLE.unreachable.stroke : ACCESS_OVERLAY_STYLE.reachable.stroke;
       ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+
+  /**
+   * Environment layers. Air reads the same production-rate emissions as home
+   * satisfaction; noise reads the same cached 64wu traffic grid. No synthetic
+   * score or decorative haze is invented here.
+   */
+  _drawEnvironmentOverlay(ctx, eco, zoom, type) {
+    const env = eco?.environment;
+    if (!env) return;
+    ctx.save();
+    if (type === 'air') {
+      for (const b of eco.buildings.values()) {
+        if (b.type !== 'factory') continue;
+        const strength = env.airAt(b.x, b.y);
+        if (strength <= 0.02) continue;
+        const [x, y] = this.worldToScreen(b.x, b.y);
+        const r = ENV_LIMITS.pollutionRadius * zoom;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        const a = clamp(0.12 + strength * 0.16, 0.12, 0.34);
+        g.addColorStop(0, `rgba(122, 86, 43, ${a})`);
+        g.addColorStop(0.55, `rgba(122, 86, 43, ${a * 0.45})`);
+        g.addColorStop(1, 'rgba(122, 86, 43, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        if (zoom >= 0.5) {
+          ctx.font = `${Math.round(11 * Math.min(zoom, 1.4))}px ${UI_FONT}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          this._drawOverlayChip(ctx, x, y, strength.toFixed(1), '#6d542e');
+        }
+      }
+    } else if (type === 'noise') {
+      const cell = ENV_LIMITS.gridCell;
+      for (const [key, value] of env.noiseGrid ?? []) {
+        if (!Number.isFinite(value) || value <= 0.02) continue;
+        const [gx, gy] = key.split(',').map(Number);
+        if (!Number.isFinite(gx) || !Number.isFinite(gy)) continue;
+        const [x, y] = this.worldToScreen(gx * cell, gy * cell);
+        ctx.fillStyle = `rgba(92, 67, 133, ${clamp(value * 0.32, 0.04, 0.32)})`;
+        ctx.fillRect(x, y, cell * zoom, cell * zoom);
+        if (zoom >= 0.75 && value >= 0.25) {
+          ctx.font = `${Math.round(10 * Math.min(zoom, 1.2))}px ${UI_FONT}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          this._drawOverlayChip(ctx, x + cell * zoom / 2, y + cell * zoom / 2, value.toFixed(1), '#5c4385');
+        }
+      }
     }
     ctx.restore();
   }

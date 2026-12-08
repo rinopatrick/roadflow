@@ -5,7 +5,7 @@ import { canChangeLane, planExitLane, changeProgress, LANE_CHANGE, VEHICLE_LENGT
 import { TrafficMetrics } from './trafficMetrics.js';
 import { pointAt, clamp, dist, makeRng } from './core.js';
 import { findPath, findVehicleRoute, pathToSteps } from './pathfinding.js';
-import { buildJunctionConnectors } from './junctions.js';
+import { buildJunctionConnectors, connectorTrim } from './junctions.js';
 import { phaseForAxis, getSignalState } from './signals.js';
 
 /**
@@ -141,6 +141,28 @@ export class TrafficSim {
   // Spawn a car from nodeId to nodeId. Returns Car or null.
   // S04.2: lane-level route with connectorIds; legacy node path as fallback.
   spawn(fromId, toId) {
+    return this._spawnVehicle(fromId, toId, 'car', {}, { legacyFallback: true });
+  }
+
+  /**
+   * S07.5: spawn a bus on a transit line. Same legal graph and signals;
+   * options.lineId links the vehicle for load/queue accounting.
+   */
+  spawnBus(fromId, toId, options = {}) {
+    return this._spawnVehicle(fromId, toId, 'bus', options);
+  }
+
+  /**
+   * S06.2: spawn a truck for a freight shipment. Uses the same legal route
+   * graph and signals; only the vehicle type differs. options.shipmentId
+   * links the vehicle so delivery commits on arrival.
+   */
+  spawnFreight(fromId, toId, options = {}) {
+    return this._spawnVehicle(fromId, toId, 'truck', options);
+  }
+
+  /** Shared legal-route spawn construction for every vehicle kind. */
+  _spawnVehicle(fromId, toId, kind, options = {}, { legacyFallback = false } = {}) {
     if (this.cars.size > 2600) return null;
     const laneRoute = findVehicleRoute(this.net, fromId, toId, {
       restrictions: this.restrictions ?? null,
@@ -150,6 +172,7 @@ export class TrafficSim {
       steps = laneRoute.steps;
       nodes = steps.map(s => s.from).concat(steps.length ? [steps[steps.length - 1].to] : []);
     } else {
+      if (!legacyFallback) return null;
       const path = findPath(this.net, fromId, toId);
       if (!path || path.nodes.length < 2) return null;
       steps = pathToSteps(this.net, path.nodes);
@@ -157,58 +180,19 @@ export class TrafficSim {
       for (const st of steps) st.lane = 0;
       nodes = path.nodes;
     }
-    const car = new Car({ nodes, steps }, Math.floor(this.rng() * CAR_COLORS.length));
-    car.net = this.net;
-    car.originTime = this.time;
-    // don't spawn on top of an existing car
-    if (this._blockedAtSpawn(car)) return null;
-    this.cars.set(car.id, car);
-    return car;
-  }
-
-  /**
-   * S07.5: spawn a bus on a transit line. Same legal graph and signals;
-   * options.lineId links the vehicle for load/queue accounting.
-   */
-  spawnBus(fromId, toId, options = {}) {
-    if (this.cars.size > 2600) return null;
-    const laneRoute = findVehicleRoute(this.net, fromId, toId, {
-      restrictions: this.restrictions ?? null,
-    });
-    if (!laneRoute) return null;
-    const steps = laneRoute.steps;
-    const nodes = steps.map(s => s.from).concat(steps.length ? [steps[steps.length - 1].to] : []);
-    const bus = new Car({ nodes, steps }, Math.floor(this.rng() * CAR_COLORS.length), 'bus');
-    bus.net = this.net;
-    bus.originTime = this.time;
-    bus.purpose = 'transit';
-    bus.lineId = options.lineId ?? null;
-    if (this._blockedAtSpawn(bus)) return null;
-    this.cars.set(bus.id, bus);
-    return bus;
-  }
-
-  /**
-   * S06.2: spawn a truck for a freight shipment. Uses the same legal route
-   * graph and signals; only the vehicle type differs. options.shipmentId
-   * links the vehicle so delivery commits on arrival.
-   */
-  spawnFreight(fromId, toId, options = {}) {
-    if (this.cars.size > 2600) return null;
-    const laneRoute = findVehicleRoute(this.net, fromId, toId, {
-      restrictions: this.restrictions ?? null,
-    });
-    if (!laneRoute) return null;
-    const steps = laneRoute.steps;
-    const nodes = steps.map(s => s.from).concat(steps.length ? [steps[steps.length - 1].to] : []);
-    const truck = new Car({ nodes, steps }, Math.floor(this.rng() * CAR_COLORS.length), 'truck');
-    truck.net = this.net;
-    truck.originTime = this.time;
-    truck.purpose = 'freight';
-    truck.shipmentId = options.shipmentId ?? null;
-    if (this._blockedAtSpawn(truck)) return null;
-    this.cars.set(truck.id, truck);
-    return truck;
+    const vehicle = new Car({ nodes, steps }, Math.floor(this.rng() * CAR_COLORS.length), kind);
+    vehicle.net = this.net;
+    vehicle.originTime = this.time;
+    if (kind === 'bus') {
+      vehicle.purpose = 'transit';
+      vehicle.lineId = options.lineId ?? null;
+    } else if (kind === 'truck') {
+      vehicle.purpose = 'freight';
+      vehicle.shipmentId = options.shipmentId ?? null;
+    }
+    if (this._blockedAtSpawn(vehicle)) return null;
+    this.cars.set(vehicle.id, vehicle);
+    return vehicle;
   }
 
   _blockedAtSpawn(car) {
@@ -319,12 +303,6 @@ export class TrafficSim {
         if (car.s < edge.total) break;   // still on this edge
 
         car.s -= edge.total;             // carry the residual distance
-        // S04.2.5: release the connector once the car leaves the edge.
-        // (S06.2 note: a 12wu truck's rear is still inside the zone for a
-        // moment after transition; the follower gap logic and the truck's
-        // own downstream check bound this window. Holding the reservation
-        // until full rear-clear deadlocked saturated junctions in stress.)
-        this._releaseConnector(car);
         car.step++;
 
         if (car.step >= car.route.steps.length) {
@@ -340,7 +318,10 @@ export class TrafficSim {
 
       // A route that could not be advanced (corrupt or zero-length) is dead.
       if (!car.dead && transitions > maxTransitions) car.dead = true;
-      if (!car.dead) car._updatePos();
+      if (!car.dead) {
+        car._updatePos();
+        this._releaseConnectorIfRearClear(car);
+      }
     }
 
     // S04.5 metrics: one sample per sim second into the bounded window, plus
@@ -507,6 +488,7 @@ export class TrafficSim {
     // Admit: hold the connector and its conflicts until the rear clears.
     this.reservations.set(cid, car.id);
     car._heldConnector = cid;
+    car._heldConnectorStep = car.step;
     car._heldConflicts = [...me.conflicts];
     for (const o of me.conflicts) {
       if (!this.reservations.has(o)) this.reservations.set(o, car.id);
@@ -523,7 +505,21 @@ export class TrafficSim {
       if (this.reservations.get(o) === car.id) this.reservations.delete(o);
     }
     car._heldConnector = null;
+    car._heldConnectorStep = null;
     car._heldConflicts = null;
+  }
+
+  /**
+   * Release only after the rear has passed the connector's trimmed exit point.
+   * At the edge transition the front is merely at the node; the swept connector
+   * continues for connectorTrim() into the exit edge, then the vehicle body must
+   * clear that point. Releasing earlier admits a conflicting movement while the
+   * rear is still inside the junction (CONTRACTS.md section 5).
+   */
+  _releaseConnectorIfRearClear(car) {
+    if (!car._heldConnector) return;
+    if (car.step === car._heldConnectorStep) return;
+    if (car.s >= connectorTrim() + car.length) this._releaseConnector(car);
   }
 
   /**

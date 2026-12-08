@@ -47,7 +47,7 @@ export function previewPlacement(world, type, x, y) {
  * actions explain the actual reason).
  */
 export function reasonLabel(reason, type) {
-  const plural = type === 'factory' ? 'factories' : type === 'house' ? 'houses' : 'shops';
+  const plural = { factory: 'factories', house: 'houses', shop: 'shops', depot: 'depots', park: 'parks' }[type] ?? `${type}s`;
   switch (reason) {
     case PLACEMENT_REASON.NO_STOCK:
       return `No ${plural} left`;

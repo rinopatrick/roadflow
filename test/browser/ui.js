@@ -26,7 +26,7 @@ const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2300}-\u{23FF}\u{25A0}-\u{25FF}\u{2600}-\u
 
 const EXPECTED_TOOLS = [
   'road', 'avenue', 'highway', 'roundabout', 'light',
-  'house', 'shop', 'factory', 'bulldoze', 'select',
+  'house', 'shop', 'factory', 'depot', 'park', 'bulldoze', 'select',
 ];
 const EXPECTED_SPEEDS = ['0', '1', '3', '8'];
 
@@ -47,7 +47,10 @@ const EXPECTED_CATEGORIES = ['select', 'roads', 'junctions', 'buildings', 'demol
 const SPEED_LABELS = { 0: 'Pause', 1: '1\u00d7', 3: '3\u00d7', 8: '8\u00d7' };
 
 // Shortcuts 1-0 stay bound to the ten original tools in declaration order.
-const SHORTCUTS = Object.fromEntries(EXPECTED_TOOLS.map((t, i) => [t, String((i + 1) % 10)]));
+const SHORTCUTS = {
+  road: '1', avenue: '2', highway: '3', roundabout: '4', light: '5',
+  house: '6', shop: '7', factory: '8', bulldoze: '9', select: '0',
+};
 
 // DESIGN section 1 layout contract, in CSS pixels.
 const LAYOUT = {
@@ -602,6 +605,7 @@ test('ui: a tool shortcut opens the category that owns it', async () => {
   const { page } = game;
   // One tool per category, so every category is reached the way a player reaches it.
   for (const tool of ['road', 'light', 'shop', 'bulldoze', 'select']) {
+    if (!SHORTCUTS[tool]) continue;
     await page.keyboard.press(SHORTCUTS[tool]);
     const state = await page.evaluate((t) => {
       const btn = document.querySelector(`[data-tool="${t}"]`);
@@ -768,7 +772,7 @@ test('ui: clicking interface chrome never reaches the canvas', async () => {
 test('ui: the layer control offers only layers backed by simulated data', async () => {
   const { page } = game;
   const ids = await page.$$eval('[data-layer]', els => els.map(e => e.dataset.layer));
-  assert.deepEqual(ids, ['traffic', 'access'], `layer toggles were: ${ids.join(', ')}`);
+  assert.deepEqual(ids, ['traffic', 'access', 'underground', 'air', 'noise'], `layer toggles were: ${ids.join(', ')}`);
 
   const rows = await page.$$eval('[data-layer]', els => els.map(e => ({
     id: e.dataset.layer,
@@ -2478,8 +2482,8 @@ test('ui: a template places as one undoable edit from the real panel', async () 
       angle: document.getElementById('tplAngle').textContent,
       expanded: document.getElementById('tplbtn').getAttribute('aria-expanded'),
     }));
-    assert.deepEqual(panel.names, ['T junction', 'Four-way roundabout', 'Rectangular block'],
-      `the panel must offer the three built-ins, offered: ${panel.names.join(', ')}`);
+    assert.deepEqual(panel.names, ['Diamond interchange', 'Dumbbell interchange', 'Directional T interchange', 'T junction', 'Four-way roundabout', 'Rectangular block'],
+      `the panel must offer every built-in, offered: ${panel.names.join(', ')}`);
     assert.equal(panel.angle, '0\u00b0', 'it starts unrotated');
     assert.equal(panel.expanded, 'true');
 

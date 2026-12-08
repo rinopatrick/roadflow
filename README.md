@@ -36,9 +36,10 @@ Then open http://localhost:8080 in any modern browser. No build step, no depende
 ## Development
 
 ```bash
-npm test           # 42 unit tests (Node built-in test runner)
-node playtest.js   # automated browser playtest (Playwright)
-node soak.js       # 90s economy soak test with HUD logging
+npm test             # unit/integration suite (Node built-in test runner)
+npm run lint         # syntax/lint gate
+npm run test:browser # Playwright smoke + UI suites
+npm run dist         # package the browser distribution
 ```
 
 ## Architecture
@@ -56,7 +57,7 @@ src/
   save.js          localStorage save/load
   audio.js         synthesized WebAudio SFX
   main.js          game loop, input, tools
-test/              unit tests for core, network, pathfinding, traffic, economy
+test/              unit/integration tests plus browser harnesses
 ```
 
 All simulation logic is pure ES modules and runs in Node — that's what the test suite covers. Rendering and input are browser-only.

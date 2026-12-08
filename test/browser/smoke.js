@@ -20,7 +20,7 @@ const CY = 450;
 
 const EXPECTED_TOOLS = [
   'road', 'avenue', 'highway', 'roundabout', 'light',
-  'house', 'shop', 'factory', 'bulldoze', 'select',
+  'house', 'shop', 'factory', 'depot', 'park', 'bulldoze', 'select',
 ];
 const EXPECTED_SPEEDS = ['0', '1', '3', '8'];
 
@@ -110,7 +110,7 @@ test('rejected placement does not consume stock', async () => {
   assert.equal(after.pop, before.pop, 'rejected placement must not change population');
 });
 
-test('save writes a parseable v2 snapshot with full world state', async () => {
+test('save writes a parseable v6 snapshot with full world state', async () => {
   const { page } = game;
 
   await menuAction(page, 'btnSave');
@@ -137,14 +137,14 @@ test('save writes a parseable v2 snapshot with full world state', async () => {
 
   assert.ok(save, 'save key "roadflow.save" must exist after clicking Save');
   assert.ok(!save.parseError, `save payload must parse: ${save.parseError}`);
-  assert.equal(save.v, 2, 'save schema version must be 2');
+  assert.equal(save.v, 6, 'save schema version must be 6');
   assert.ok(save.edges > 0, `saved network must contain edges, got ${save.edges}`);
   assert.ok(save.buildings > 0, `saved economy must contain buildings, got ${save.buildings}`);
-  // The v1 payload omitted all of these, which is what S01.7 added.
-  assert.equal(save.hasTrafficState, true, 'v2 must store traffic state');
-  assert.equal(save.hasIdCounter, true, 'v2 must store the ID counter');
-  assert.equal(save.hasSettings, true, 'v2 must store settings');
-  assert.ok(Number.isFinite(save.mapSeed), 'v2 must record the map seed');
+  // The v1 payload omitted all of these; the current schema keeps them.
+  assert.equal(save.hasTrafficState, true, 'v6 must store traffic state');
+  assert.equal(save.hasIdCounter, true, 'v6 must store the ID counter');
+  assert.equal(save.hasSettings, true, 'v6 must store settings');
+  assert.ok(Number.isFinite(save.mapSeed), 'v6 must record the map seed');
 
   await page.screenshot({ path: `${shots}/03-saved.png` });
 });

@@ -33,6 +33,8 @@ export const TOOLS = [
   { id: 'house', icon: 'house', label: 'House', key: '6', category: 'buildings', hint: 'place on buildable land near a road' },
   { id: 'shop', icon: 'shop', label: 'Shop', key: '7', category: 'buildings', hint: 'place on buildable land near a road' },
   { id: 'factory', icon: 'factory', label: 'Factory', key: '8', category: 'buildings', hint: 'place on buildable land near a road' },
+  { id: 'depot', icon: 'depot', label: 'Depot', key: '', category: 'buildings', hint: 'external raw-material source for freight' },
+  { id: 'park', icon: 'park', label: 'Park', key: '', category: 'buildings', hint: 'small noise buffer for nearby homes' },
   { id: 'bulldoze', icon: 'bulldoze', label: 'Bulldoze', key: '9', category: 'demolish', hint: 'click a building or junction to remove it' },
   { id: 'select', icon: 'select', label: 'Select', key: '0', category: 'select', hint: 'click anything on the map to inspect it' },
 ];
@@ -81,7 +83,7 @@ export function buildToolbar({ describeTool } = {}) {
     // selector ambiguous.
     btn.dataset.toolCategory = t.category;
     btn.setAttribute('aria-pressed', 'false');
-    const isBuilding = t.id === 'house' || t.id === 'shop' || t.id === 'factory';
+    const isBuilding = ['house', 'shop', 'factory', 'depot', 'park'].includes(t.id);
     // Visible text plus a decorative icon; the accessible name is the label and
     // the stock count, never the glyph.
     btn.innerHTML = `${icon(t.icon)}<span class="label">${t.label}</span>${isBuilding ? `<span class="tool-count" id="badge_${t.id}">0</span>` : ''}`;

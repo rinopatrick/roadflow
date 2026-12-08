@@ -38,6 +38,8 @@ export class Logistics {
     this.lost = 0;
     this.lostReasons = {};
     this.delivered = 0;
+    this._depotAcc = new Map();
+    this.nextShipment = 1;
   }
 
   _stock(id) { return this.buildings.get(id)?.stock; }
@@ -45,7 +47,7 @@ export class Logistics {
   stallReason(factoryId) {
     const f = this.buildings.get(factoryId);
     if (!f || f.type !== 'factory') return null;
-    if ((f.workers ?? 0) < 1) return 'stalled: no assigned workers';
+    if ((f.workers ?? f.assignedWorkers ?? 0) < 1) return 'stalled: no assigned workers';
     if ((f.stock?.raw ?? 0) < LOGISTICS_DEFAULTS.factoryRate) return 'stalled: no raw material';
     return null;
   }
@@ -54,12 +56,15 @@ export class Logistics {
     // Depot production.
     for (const b of this.buildings.values()) {
       if (b.type !== 'depot') continue;
-      b.stock.raw = Math.min(
-        LOGISTICS_DEFAULTS.depotStorage,
-        (b.stock.raw ?? 0) + LOGISTICS_DEFAULTS.depotRate * (dt / LOGISTICS_DEFAULTS.depotPeriod),
-      );
-      // Keep integers: production ticks are whole units per period.
-      b.stock.raw = Math.floor(b.stock.raw);
+      const acc = (this._depotAcc.get(b.id) ?? 0) + dt;
+      const periods = Math.floor(acc / LOGISTICS_DEFAULTS.depotPeriod);
+      this._depotAcc.set(b.id, acc - periods * LOGISTICS_DEFAULTS.depotPeriod);
+      if (periods > 0) {
+        b.stock.raw = Math.min(
+          LOGISTICS_DEFAULTS.depotStorage,
+          Math.floor(b.stock.raw ?? 0) + periods * LOGISTICS_DEFAULTS.depotRate,
+        );
+      }
     }
     // Factory production.
     for (const b of this.buildings.values()) {
@@ -67,7 +72,7 @@ export class Logistics {
       b._prodAcc = (b._prodAcc ?? 0) + dt;
       while (b._prodAcc >= LOGISTICS_DEFAULTS.factoryPeriod) {
         b._prodAcc -= LOGISTICS_DEFAULTS.factoryPeriod;
-        if ((b.workers ?? 0) < 1) continue;
+        if ((b.workers ?? b.assignedWorkers ?? 0) < 1) continue;
         if ((b.stock.raw ?? 0) < LOGISTICS_DEFAULTS.factoryRate) continue;
         if ((b.stock.goods ?? 0) + LOGISTICS_DEFAULTS.factoryRate > LOGISTICS_DEFAULTS.factoryGoodsStorage) continue;
         b.stock.raw -= LOGISTICS_DEFAULTS.factoryRate;
@@ -79,7 +84,11 @@ export class Logistics {
   /** Amount the destination wants (to fill up), capped by truck capacity. */
   _want(dest, item) {
     const cap = item === 'raw' ? LOGISTICS_DEFAULTS.factoryRawStorage : LOGISTICS_DEFAULTS.shopGoodsStorage;
-    const have = dest.stock?.[item] ?? 0;
+    let inbound = 0;
+    for (const s of this.shipments.values()) {
+      if (s.state === 'active' && s.destId === dest.id && s.item === item) inbound += s.amount;
+    }
+    const have = (dest.stock?.[item] ?? 0) + inbound;
     if (have >= cap * LOGISTICS_DEFAULTS.dispatchThreshold) return 0;
     return Math.min(cap - have, TRUCK.capacity);
   }
@@ -104,14 +113,15 @@ export class Logistics {
         if (amount <= 0) continue;
         return this._launch(depot.id, f.id, 'raw', amount);
       }
-      // Lane 2: factory goods -> shop.
-      for (const f of factories.sort((a, b) => (a.id < b.id ? -1 : 1))) {
-        for (const s of shops.sort((a, b) => (a.id < b.id ? -1 : 1))) {
-          if (this._outstanding(f.id, s.id, 'goods')) continue;
-          const amount = Math.min(this._want(s, 'goods'), Math.floor(f.stock.goods ?? 0));
-          if (amount <= 0) continue;
-          return this._launch(f.id, s.id, 'goods', amount);
-        }
+    }
+    // Lane 2: factory goods -> shop. This lane is independent of whether a
+    // depot exists; a city can already hold factory goods when the depot is gone.
+    for (const f of factories.sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      for (const s of shops.sort((a, b) => (a.id < b.id ? -1 : 1))) {
+        if (this._outstanding(f.id, s.id, 'goods')) continue;
+        const amount = Math.min(this._want(s, 'goods'), Math.floor(f.stock.goods ?? 0));
+        if (amount <= 0) continue;
+        return this._launch(f.id, s.id, 'goods', amount);
       }
     }
     return null;
@@ -120,7 +130,7 @@ export class Logistics {
   _launch(sourceId, destId, item, amount) {
     const src = this.buildings.get(sourceId);
     src.stock[item] -= amount; // reserve immediately
-    const id = `sh${shipmentSeq++}`;
+    const id = `sh${this.nextShipment++}`;
     const s = { id, item, amount, sourceId, destId, state: 'active' };
     this.shipments.set(id, s);
     return s;
@@ -131,7 +141,8 @@ export class Logistics {
     if (!s || s.state !== 'active') return false;
     const dest = this.buildings.get(s.destId);
     if (!dest) { this.cancel(shipmentId, 'destroyedDestination'); return false; }
-    dest.stock[s.item] = (dest.stock[s.item] ?? 0) + s.amount;
+    const cap = s.item === 'raw' ? LOGISTICS_DEFAULTS.factoryRawStorage : LOGISTICS_DEFAULTS.shopGoodsStorage;
+    dest.stock[s.item] = Math.min(cap, (dest.stock[s.item] ?? 0) + s.amount);
     s.state = 'delivered';
     this.delivered++;
     return true;
@@ -167,6 +178,50 @@ export class Logistics {
     for (const b of this.buildings.values()) n += (b.stock.raw ?? 0) + (b.stock.goods ?? 0);
     for (const s of this.shipments.values()) if (s.state === 'active') n += s.amount;
     return n;
+  }
+
+  toJSON() {
+    return {
+      nextShipment: this.nextShipment,
+      shipments: [...this.shipments.values()].map(s => ({
+        id: s.id, item: s.item, amount: s.amount, sourceId: s.sourceId, destId: s.destId,
+        state: s.state, vehicleId: s.vehicleId ?? null, cancelReason: s.cancelReason ?? null,
+      })),
+      cancelled: this.cancelled,
+      lost: this.lost,
+      lostReasons: { ...this.lostReasons },
+      delivered: this.delivered,
+      depotAcc: Object.fromEntries(this._depotAcc),
+    };
+  }
+
+  static fromJSON(buildings, data = {}) {
+    const l = new Logistics(buildings);
+    l.nextShipment = Number.isInteger(data.nextShipment) && data.nextShipment > 0 ? data.nextShipment : 1;
+    for (const raw of Array.isArray(data.shipments) ? data.shipments : []) {
+      if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') continue;
+      if (!l.buildings.has(raw.sourceId) && raw.state === 'active') continue;
+      const s = {
+        id: raw.id,
+        item: raw.item === 'goods' ? 'goods' : 'raw',
+        amount: Number.isInteger(raw.amount) && raw.amount > 0 ? raw.amount : 0,
+        sourceId: raw.sourceId, destId: raw.destId,
+        state: ['active', 'delivered', 'cancelled'].includes(raw.state) ? raw.state : 'cancelled',
+        vehicleId: raw.vehicleId ?? null,
+        cancelReason: raw.cancelReason ?? null,
+      };
+      if (s.amount > 0) l.shipments.set(s.id, s);
+    }
+    l.cancelled = Number.isInteger(data.cancelled) ? data.cancelled : 0;
+    l.lost = Number.isInteger(data.lost) ? data.lost : 0;
+    l.delivered = Number.isInteger(data.delivered) ? data.delivered : 0;
+    if (data.lostReasons && typeof data.lostReasons === 'object') l.lostReasons = { ...data.lostReasons };
+    if (data.depotAcc && typeof data.depotAcc === 'object') {
+      for (const [id, acc] of Object.entries(data.depotAcc)) {
+        if (Number.isFinite(acc) && acc >= 0) l._depotAcc.set(id, acc);
+      }
+    }
+    return l;
   }
 
   stats() {

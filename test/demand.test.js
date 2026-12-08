@@ -100,3 +100,25 @@ describe('S06.1 journey lifecycle', () => {
     assert.equal(DEMAND_LIMITS.expireSeconds, 300);
   });
 });
+
+describe('S06.1 serialized journey contract', () => {
+  it('uses contract field names and the creation clock supplied by the caller', () => {
+    const d = new DemandManager(world2());
+    const j = d.request({ kind: 'shopping', origin: 'h1', now: 42 });
+    assert.equal(j.originBuildingId, 'h1');
+    assert.equal(j.destinationBuildingId, 's1');
+    assert.equal(j.createdAt, 42);
+    assert.equal(j.cancellationReason, null);
+  });
+
+  it('blocked dispatch retries only after the documented retry interval', () => {
+    const d = new DemandManager(world2());
+    const j = d.request({ kind: 'shopping', origin: 'h1', now: 0 });
+    d.dispatchAll(() => null, 0);
+    assert.equal(j.retries, 1);
+    d.dispatchAll(() => ({ id: 'too-early' }), 0.5);
+    assert.equal(j.state, 'pending', 'must wait two seconds');
+    d.dispatchAll(() => ({ id: 'on-time' }), 2);
+    assert.equal(j.state, 'active');
+  });
+});

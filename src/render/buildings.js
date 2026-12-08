@@ -29,7 +29,7 @@
 export const VARIANT_COUNT = 3;
 
 /** Building types that have silhouettes. */
-export const GEOMETRY_TYPES = ['house', 'shop', 'factory'];
+export const GEOMETRY_TYPES = ['house', 'shop', 'factory', 'depot', 'park'];
 
 /**
  * Deterministic silhouette variant for a building id.
@@ -130,6 +130,43 @@ const SILHOUETTES = {
     [
       { kind: 'rect', role: 'roofDark', x: 0.4, y: 0, w: 0.1, h: 0.9 },
       { kind: 'circle', role: 'accent', x: 0.3, y: 0, r: 0.07 },
+    ],
+  ],
+
+  // ---- depot: loading doors and freight bays ----
+  depot: [
+    [
+      { kind: 'rect', role: 'accent', x: 0.28, y: 0, w: 0.18, h: 0.62 },
+      { kind: 'line', role: 'line', x1: -0.3, y1: -0.22, x2: 0.1, y2: -0.22 },
+      { kind: 'line', role: 'line', x1: -0.3, y1: 0.22, x2: 0.1, y2: 0.22 },
+    ],
+    [
+      { kind: 'rect', role: 'roofDark', x: 0.3, y: -0.2, w: 0.18, h: 0.2 },
+      { kind: 'rect', role: 'roofDark', x: 0.3, y: 0.2, w: 0.18, h: 0.2 },
+      { kind: 'rect', role: 'yard', x: 0.12, y: 0, w: 0.28, h: 0.55 },
+    ],
+    [
+      { kind: 'line', role: 'line', x1: -0.32, y1: 0, x2: 0.28, y2: 0 },
+      { kind: 'rect', role: 'accent', x: 0.34, y: 0, w: 0.12, h: 0.7 },
+    ],
+  ],
+
+  // ---- park: tree canopy, path and open lawn ----
+  park: [
+    [
+      { kind: 'circle', role: 'yard', x: 0.15, y: -0.1, r: 0.18 },
+      { kind: 'circle', role: 'yard', x: 0.12, y: 0.12, r: 0.14 },
+      { kind: 'line', role: 'line', x1: 0.35, y1: 0, x2: -0.3, y2: 0.25 },
+    ],
+    [
+      { kind: 'circle', role: 'yard', x: 0.2, y: 0.15, r: 0.16 },
+      { kind: 'circle', role: 'yard', x: 0.12, y: -0.16, r: 0.2 },
+      { kind: 'rect', role: 'accent', x: 0.28, y: 0.2, w: 0.18, h: 0.12 },
+    ],
+    [
+      { kind: 'circle', role: 'yard', x: 0.1, y: 0, r: 0.22 },
+      { kind: 'line', role: 'line', x1: 0.38, y1: -0.28, x2: -0.32, y2: 0.28 },
+      { kind: 'circle', role: 'accent', x: 0.24, y: 0.22, r: 0.07 },
     ],
   ],
 

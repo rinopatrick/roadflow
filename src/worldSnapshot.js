@@ -27,6 +27,7 @@ import { RoadNetwork } from './roadNetwork.js';
 import { Economy } from './economy.js';
 import { TrafficSim, Car, getCarIdCounter, setCarIdCounter } from './traffic.js';
 import { createIdSource, makeRng } from './core.js';
+import { createCityServices } from './cityServices.js';
 
 /** Current snapshot schema version. v6 carries scenario state (S07.1). */
 export const SNAPSHOT_VERSION = 6;
@@ -49,7 +50,7 @@ export const LIMITS = {
 /** Vehicle fields that are data and therefore saved. */
 const CAR_DATA_FIELDS = [
   'id', 'route', 'step', 's', 'speed', 'color', 'waiting',
-  'speedFactor', 'tripTimer', 'purpose', 'homeId', 'destId', 'originTime',
+  'speedFactor', 'tripTimer', 'purpose', 'homeId', 'destId', 'originTime', 'kind', 'shipmentId',
   // S04.3 lane-change state: a save mid-transition resumes the transition.
   '_changing', '_cooldown', '_rerouted',
 ];
@@ -70,6 +71,15 @@ const SETTING_FIELDS = ['speed', 'audio'];
  */
 export function serializeWorld(world) {
   const { terrain, net, traffic, eco, ids, camera, settings } = world;
+  const servicesJson = world.services?.toJSON?.();
+  const servicesMeaningful = servicesJson && (
+    (servicesJson.demand?.journeys?.length ?? 0) > 0
+    || (servicesJson.logistics?.shipments?.length ?? 0) > 0
+    || (servicesJson.demand?.nextJourney ?? 1) !== 1
+    || (servicesJson.logistics?.nextShipment ?? 1) !== 1
+    || Object.keys(servicesJson.demand?.reservations ?? {}).length > 0
+    || Object.keys(servicesJson.logistics?.depotAcc ?? {}).length > 0
+  );
 
   const data = {
     v: SNAPSHOT_VERSION,
@@ -133,6 +143,7 @@ export function serializeWorld(world) {
           queues: Object.fromEntries((l.queues instanceof Map ? [...l.queues.entries()] : Object.entries(l.queues ?? {})).map(([s, q]) => [s, [...q]])),
         })),
       } : undefined,
+      services: servicesMeaningful ? servicesJson : undefined,
     },
   };
 
@@ -143,6 +154,78 @@ export function serializeWorld(world) {
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v);
+
+/** Copy only explicit keys. `undefined` means "absent", as in JSON data. */
+function pick(src, keys) {
+  const out = {};
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(src, key)) out[key] = src[key];
+  }
+  return out;
+}
+
+function cloneJsonValue(value) {
+  if (Array.isArray(value)) return value.map(cloneJsonValue);
+  if (isObject(value)) {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      out[k] = cloneJsonValue(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+const NODE_KEYS = ['id', 'x', 'y', 'z', 'type', 'light', 'signalProgram', 'buildingIds', 'drivewayFor', 'isRing'];
+const EDGE_KEYS = ['id', 'a', 'b', 'cls', 'profile', 'grade', 'controls', 'pts', 'driveways', 'ring', 'oneway'];
+const PROFILE_KEYS = ['forward', 'backward', 'laneWidth', 'medianWidth', 'shoulderWidth', 'speed', 'access'];
+const GRADE_KEYS = ['kind', 'za', 'zb'];
+const BUILDING_KEYS = [
+  'id', 'type', 'x', 'y', 'drivewayNode', 'residents', 'jobs', 'assignedWorkers',
+  'serviceSlots', 'stock', 'tripTimer', 'rot', 'reach', 'happy', 'satisfaction',
+  'satisfactionDetail', 'workers', '_prodAcc',
+];
+const ROUTE_STEP_KEYS = ['edgeId', 'from', 'to', 'dir', 'lane', 'length', 'connectorId', 'connectorLane'];
+const EXTENSION_KEYS = ['scenario', 'transit', 'services'];
+
+function sanitizeNode(n) {
+  const out = pick(n, NODE_KEYS);
+  if (isObject(out.signalProgram)) out.signalProgram = cloneJsonValue(out.signalProgram);
+  if (Array.isArray(out.buildingIds)) out.buildingIds = out.buildingIds.filter(id => typeof id === 'string');
+  return out;
+}
+
+function sanitizeEdge(e) {
+  const out = pick(e, EDGE_KEYS);
+  if (isObject(out.profile)) out.profile = pick(out.profile, PROFILE_KEYS);
+  if (isObject(out.grade)) out.grade = pick(out.grade, GRADE_KEYS);
+  if (Array.isArray(out.controls)) out.controls = out.controls.map(pt => Array.isArray(pt) ? pt.slice(0, 2) : pt);
+  if (Array.isArray(out.pts)) out.pts = out.pts.map(pt => Array.isArray(pt) ? pt.slice(0, 2) : pt);
+  if (Array.isArray(out.driveways)) out.driveways = out.driveways.filter(id => typeof id === 'string');
+  return out;
+}
+
+function sanitizeBuilding(b) {
+  const out = pick(b, BUILDING_KEYS);
+  if (isObject(out.stock)) out.stock = pick(out.stock, ['raw', 'goods']);
+  if (isObject(out.reach)) out.reach = pick(out.reach, ['v', 'shop', 'work', 'shopId', 'workId']);
+  if (isObject(out.satisfactionDetail)) {
+    out.satisfactionDetail = pick(out.satisfactionDetail, ['work', 'shop', 'env', 'air', 'noise', 'park']);
+  }
+  return out;
+}
+
+function sanitizeCar(car) {
+  const out = pick(car, CAR_DATA_FIELDS);
+  if (isObject(car.route)) {
+    out.route = {
+      nodes: Array.isArray(car.route.nodes) ? car.route.nodes.filter(id => typeof id === 'string') : [],
+      steps: Array.isArray(car.route.steps) ? car.route.steps.map(st => pick(st, ROUTE_STEP_KEYS)) : [],
+    };
+  }
+  return out;
+}
 
 /**
  * Validates a raw snapshot without mutating anything.
@@ -298,14 +381,16 @@ function normalise(data, version, seed, warnings) {
   // ground). All older saves are flat, so topology and widths are unchanged.
   const nodeZ = new Map(data.net.nodes.map((n) => [n.id, Number.isFinite(n.z) ? n.z : 0]));
   const net = {
-    nodes: data.net.nodes.map((n) => ({ ...n, z: Number.isFinite(n.z) ? n.z : 0 })),
-    edges: data.net.edges.map((e) => migrateEdgeV3(e, nodeZ)),
+    nodes: data.net.nodes.map((n) => ({ ...sanitizeNode(n), z: Number.isFinite(n.z) ? n.z : 0 })),
+    edges: data.net.edges.map((e) => migrateEdgeV3(sanitizeEdge(e), nodeZ)),
   };
   if (version < 3) warnings.push('migrated road profiles to v3');
   if (version < 4) warnings.push('migrated grades to v4 (all ground)');
   // v5 migration: buildings gain assignedWorkers/serviceSlots. Old saves get
   // defaults (0/0, shops get 4 slots); warn only when a capacity was inferred.
-  const ecoBuildings = (data.eco.buildings ?? []).map((b) => ({
+  const ecoBuildings = (data.eco.buildings ?? []).map((rawBuilding) => {
+    const b = sanitizeBuilding(rawBuilding);
+    return {
     ...b,
     assignedWorkers: Number.isInteger(b.assignedWorkers) ? b.assignedWorkers : 0,
     serviceSlots: Number.isInteger(b.serviceSlots)
@@ -318,7 +403,8 @@ function normalise(data, version, seed, warnings) {
         : b.type === 'depot' ? 40 : 0),
       goods: Math.max(0, Number.isFinite(b.stock?.goods) ? b.stock.goods : 0),
     },
-  }));
+  };
+  });
   if (version < 5) warnings.push('migrated building capacity to v5 (defaults)');
   const out = {
     v: SNAPSHOT_VERSION,
@@ -334,7 +420,12 @@ function normalise(data, version, seed, warnings) {
       // S06.2 migrated cities get one available depot plus a notice, so old
       // saves never deadlock waiting for freight that cannot be built.
       batch: (() => {
-        const b = isObject(data.eco.batch) ? { ...data.eco.batch } : { house: 4, shop: 2, factory: 1 };
+        const rawBatch = isObject(data.eco.batch) ? data.eco.batch : {};
+        const b = {};
+        for (const key of ['house', 'shop', 'factory', 'depot', 'park']) {
+          if (Number.isInteger(rawBatch[key]) && rawBatch[key] >= 0) b[key] = rawBatch[key];
+        }
+        if (!Object.keys(b).length) Object.assign(b, { house: 4, shop: 2, factory: 1 });
         if (version < 5 && !(b.depot >= 1)) {
           b.depot = (b.depot ?? 0) + 1;
           warnings.push('granted one depot: freight needs a raw source');
@@ -342,9 +433,9 @@ function normalise(data, version, seed, warnings) {
         return b;
       })(),
       totalTrips: Number.isInteger(data.eco.totalTrips) ? data.eco.totalTrips : 0,
-      pendingReturns: Array.isArray(data.eco.pendingReturns) ? data.eco.pendingReturns : [],
+      pendingReturns: Array.isArray(data.eco.pendingReturns) ? data.eco.pendingReturns.map(r => pick(r, ['at', 'retryIn', 'from', 'to'])) : [],
       cancelledReturns: Number.isInteger(data.eco.cancelledReturns) ? data.eco.cancelledReturns : 0,
-      cancellationReasons: isObject(data.eco.cancellationReasons) ? data.eco.cancellationReasons : {},
+      cancellationReasons: isObject(data.eco.cancellationReasons) ? Object.fromEntries(Object.entries(data.eco.cancellationReasons).filter(([, v]) => Number.isInteger(v))) : {},
       rngState: Number.isInteger(data.eco.rngState) ? data.eco.rngState : undefined,
       cosmeticRngState: Number.isInteger(data.eco.cosmeticRngState) ? data.eco.cosmeticRngState : undefined,
     },
@@ -353,7 +444,7 @@ function normalise(data, version, seed, warnings) {
       stats: isObject(data.traffic?.stats) ? data.traffic.stats : { trips: 0, totalTripTime: 0, waiting: 0, cancelled: 0 },
       rngState: Number.isInteger(data.traffic?.rngState) ? data.traffic.rngState : undefined,
       nextCarId: Number.isInteger(data.traffic?.nextCarId) ? data.traffic.nextCarId : 1,
-      cars: (data.traffic?.cars ?? []).filter(
+      cars: (data.traffic?.cars ?? []).map(sanitizeCar).filter(
         car => car.route.steps.every(st => data.net.edges.some(e => e.id === st.edgeId))),
     },
     ids: { next: Number.isInteger(data.ids?.next) ? data.ids.next : 1 },
@@ -376,7 +467,7 @@ function normalise(data, version, seed, warnings) {
       uiScale: Number.isFinite(data.settings?.uiScale) ? Math.max(0.9, Math.min(1.5, data.settings.uiScale)) : 1,
       reducedMotion: !!data.settings?.reducedMotion,
     },
-    extensions: isObject(data.extensions) ? data.extensions : {},
+    extensions: isObject(data.extensions) ? pick(data.extensions, EXTENSION_KEYS) : {},
   };
   return out;
 }
@@ -459,12 +550,17 @@ export function hydrateWorld(data, hooks = {}) {
   }
   setCarIdCounter(data.traffic.nextCarId);
 
+  const services = createCityServices({ terrain, net, traffic, eco, ids });
+  if (data.extensions?.services) services.restore(data.extensions.services);
+  services.bindVehicles();
+
   return {
     terrain,
     net,
     traffic,
     eco,
     ids,
+    services,
     camera: { ...data.camera },
     settings: { ...data.settings },
   };
@@ -477,10 +573,13 @@ export function hydrateWorld(data, hooks = {}) {
  */
 function makeCarFromData(carData) {
   const car = Object.create(Car.prototype);
-  Object.assign(car, carData);
+  const clean = sanitizeCar(carData);
+  for (const [key, value] of Object.entries(clean)) {
+    if (key !== 'route') car[key] = value;
+  }
   car.route = {
-    nodes: Array.isArray(carData.route.nodes) ? [...carData.route.nodes] : [],
-    steps: carData.route.steps.map(st => ({ ...st })),
+    nodes: Array.isArray(clean.route?.nodes) ? [...clean.route.nodes] : [],
+    steps: (clean.route?.steps ?? []).map(st => ({ ...st })),
   };
   car.dead = false;
   car.arrived = false;
