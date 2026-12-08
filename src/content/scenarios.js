@@ -39,7 +39,6 @@ export function firstConnection() {
   const world = baseWorld(11);
   road(world, [[-200, 0], [200, 0]]);
   world.eco.place('house', -120, 40);
-  world.eco.place('shop', 120, 40);
   return {
     id: 'first-connection', version: SCENARIO_VERSION, title: 'First Connection',
     seed: 11, initialSnapshot: snap(world), restrictions: { maxRoads: 4 },
@@ -47,7 +46,7 @@ export function firstConnection() {
     events: [],
     hints: ['Homes need a road within reach', 'Place a shop across the same road'],
     solution: [
-      { kind: 'placeBuilding', type: 'house', x: -120, y: -40 },
+      { kind: 'placeBuilding', type: 'shop', x: 120, y: 40 },
     ],
   };
 }

@@ -8,6 +8,7 @@ import {
   validateScenario, checkObjective, applyEvent, SCENARIO_VERSION,
   ALLOWED_METRICS, ALLOWED_OPS,
 } from '../src/scenarios.js';
+import { firstConnection } from '../src/content/scenarios.js';
 
 const state = () => ({ served: 0, unmetFreight: 3, time: 0 });
 
@@ -46,11 +47,13 @@ describe('S07.1 scenarios engine', () => {
     assert.equal(validateScenario(bad).ok, false);
     const good = {
       id: 'first-connection', version: SCENARIO_VERSION, title: 'First Connection',
-      seed: 7, initialSnapshot: { v: 6 }, restrictions: {},
+      seed: 7, initialSnapshot: firstConnection().initialSnapshot, restrictions: {},
       objectives: [{ metric: 'served', op: '>=', target: 1, windowSeconds: 0 }],
       events: [],
     };
     assert.equal(validateScenario(good).ok, true);
+    assert.equal(validateScenario({ ...good, initialSnapshot: { v: 6 } }).ok, false,
+      'the embedded world snapshot is validated rather than trusted');
   });
 
   it('completion rewards are idempotent and cosmetic-only', async () => {

@@ -5,6 +5,9 @@
 // and comparisons; no evaluated code. Events {at,kind,payload} use sim time;
 // a Set ledger makes application idempotent. Completion rewards are cosmetic
 // (stars) and persist once.
+import { validateSnapshot, hydrateWorld } from './worldSnapshot.js';
+import { createHistory } from './worldCommands.js';
+
 export const SCENARIO_VERSION = 1;
 
 export const ALLOWED_METRICS = [
@@ -84,6 +87,10 @@ export function validateScenario(raw) {
   if (typeof raw.title !== 'string' || !raw.title) return { ok: false, reason: 'scenario needs a title' };
   if (!Number.isInteger(raw.seed)) return { ok: false, reason: 'scenario needs an integer seed' };
   if (!raw.initialSnapshot || typeof raw.initialSnapshot !== 'object') return { ok: false, reason: 'scenario needs an initialSnapshot' };
+  const snapshotVerdict = validateSnapshot(raw.initialSnapshot);
+  if (!snapshotVerdict.ok) {
+    return { ok: false, reason: `invalid initialSnapshot: ${(snapshotVerdict.errors ?? [snapshotVerdict.reason]).join('; ')}` };
+  }
   if (!Array.isArray(raw.objectives) || !raw.objectives.length) return { ok: false, reason: 'scenario needs objectives' };
   try {
     for (const o of raw.objectives) checkObjective(o, { served: 0, unmetFreight: 0, trips: 0, level: 1, satisfaction: 1, cancelled: 0, time: 0 });
@@ -98,4 +105,83 @@ export function validateScenario(raw) {
     if (!Number.isFinite(e?.at)) return { ok: false, reason: 'event needs finite at' };
   }
   return { ok: true };
+}
+
+
+/** Metrics a scenario objective is allowed to read, measured from the live world. */
+export function measureScenarioState(world) {
+  const demand = world.services?.demand?.stats?.() ?? { completed: 0, cancelled: 0 };
+  let unmetFreight = 0;
+  for (const shipment of world.services?.logistics?.shipments?.values?.() ?? []) {
+    if (shipment.state === 'active') unmetFreight += shipment.amount ?? 1;
+  }
+  return {
+    served: demand.completed,
+    unmetFreight,
+    trips: world.traffic?.stats?.trips ?? 0,
+    level: world.eco?.level ?? 1,
+    satisfaction: world.eco?.meanSatisfaction?.() ?? 1,
+    cancelled: demand.cancelled,
+    time: world.traffic?.time ?? 0,
+  };
+}
+
+/**
+ * Executes a deterministic reference command list against a validated scenario
+ * snapshot, then advances the real traffic/services loop.
+ *
+ * This is evidence infrastructure, not scenario gameplay UI. Events that have
+ * no runtime interpreter make the run fail explicitly instead of being treated
+ * as decorative metadata.
+ */
+export function runScenarioReference(scenario, {
+  commands = scenario?.solution ?? [],
+  seconds = scenario?.maxSimSeconds ?? 180,
+  step = 1 / 30,
+} = {}) {
+  const valid = validateScenario(scenario);
+  if (!valid.ok) throw new Error(`invalid scenario: ${valid.reason}`);
+  const snapshot = validateSnapshot(JSON.parse(JSON.stringify(scenario.initialSnapshot)));
+  if (!snapshot.ok) throw new Error(`invalid scenario snapshot: ${snapshot.errors.join('; ')}`);
+  let world = hydrateWorld(snapshot.data);
+  const history = createHistory();
+  const commandResults = [];
+  for (const command of commands) {
+    const result = history.execute(world, command);
+    commandResults.push(result);
+    if (!result.ok) break;
+    world = result.world;
+  }
+  const allCommandsOk = commandResults.length === commands.length && commandResults.every(r => r.ok);
+
+  if ((scenario.events ?? []).some(e => e.kind !== 'notice')) {
+    return {
+      world, commandResults, allCommandsOk: false,
+      objectives: scenario.objectives.map(() => ({ ok: false, reason: 'scenario event kind has no executable interpreter yet' })),
+      state: measureScenarioState(world),
+    };
+  }
+
+  const since = scenario.objectives.map(() => null);
+  const steps = Math.max(0, Math.ceil(seconds / step));
+  for (let i = 0; i < steps; i++) {
+    world.traffic.update(step);
+    world.services.update(step);
+    if (world.eco.pendingReturnCount > 0) {
+      world.eco.processReturns(step, (from, to) => world.traffic.spawn(from, to));
+    }
+    world.eco.checkLevelUp();
+    const state = measureScenarioState(world);
+    for (let k = 0; k < scenario.objectives.length; k++) {
+      const objective = scenario.objectives[k];
+      const holds = checkObjective({ ...objective, windowSeconds: 0 }, { ...state, since: state.time }).ok;
+      since[k] = holds ? (since[k] ?? state.time) : null;
+    }
+  }
+  const state = measureScenarioState(world);
+  const objectives = scenario.objectives.map((objective, k) => checkObjective(objective, {
+    ...state,
+    since: since[k] ?? state.time,
+  }));
+  return { world, commandResults, allCommandsOk, objectives, state };
 }
