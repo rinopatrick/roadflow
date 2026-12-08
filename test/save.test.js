@@ -607,3 +607,25 @@ test('snapshot validation rejects malformed or physically inconsistent grades', 
     edge.pts = [[0, 0], [10, 0]];
   }).ok, false, 'too-short ramp rejected');
 });
+
+test('node, edge and vehicle import caps are enforced', () => {
+  const base = serializeWorld(liveCity());
+
+  const nodes = structuredClone(base);
+  nodes.net.nodes = Array.from({ length: 20001 }, (_, i) => ({ ...base.net.nodes[0], id: `n${i}` }));
+  let verdict = validateSnapshot(nodes);
+  assert.equal(verdict.ok, false);
+  assert.match(verdict.errors.join(' '), /too many nodes/i);
+
+  const edges = structuredClone(base);
+  edges.net.edges = Array.from({ length: 30001 }, (_, i) => ({ ...base.net.edges[0], id: `e${i}` }));
+  verdict = validateSnapshot(edges);
+  assert.equal(verdict.ok, false);
+  assert.match(verdict.errors.join(' '), /too many edges/i);
+
+  const cars = structuredClone(base);
+  cars.traffic.cars = Array.from({ length: 5001 }, (_, i) => ({ id: `c${i}` }));
+  verdict = validateSnapshot(cars);
+  assert.equal(verdict.ok, false);
+  assert.match(verdict.errors.join(' '), /too many vehicles/i);
+});
