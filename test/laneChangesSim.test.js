@@ -63,6 +63,22 @@ describe('S04.3 integration', () => {
     assert.match(r.reason, /opposing/);
   });
 
+  it('a lane-changing car advances once per tick while occupying both lanes', () => {
+    const { net, n, e } = yJunction();
+    const sim = new TrafficSim(net, { rng: makeRng(3) });
+    const car = sim.spawn(n.id, e.id);
+    assert.ok(car);
+    car.s = 100;
+    car.speed = 18;
+    car.currentStep().lane = 0;
+    car._changing = { fromLane: 0, toLane: 1, startS: 100, duration: 1.5, elapsed: 0.5 };
+    const before = car.s;
+    sim.update(1 / 60);
+    const advanced = car.s - before;
+    assert.ok(advanced > 0.25 && advanced < 0.45,
+      `one tick at 18wu/s should advance about 0.3wu once, got ${advanced}wu`);
+  });
+
   it('save mid-transition restores the transition', async () => {
     const { net, n, e } = yJunction();
     const sim = new TrafficSim(net, { rng: makeRng(4) });

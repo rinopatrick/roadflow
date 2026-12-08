@@ -21,6 +21,9 @@ export const CAR_LEN = 7;
 export const CAR_W = 3.6;
 const MIN_GAP = 2.2;
 
+const laneKey = (edgeId, dir, lane) => `${edgeId}:${dir}:${lane ?? 0}`;
+const edgeDirKey = (edgeId, dir) => `${edgeId}:${dir}`;
+
 /** Vehicle types (S06.2). Dimensions drive following, spawn clearance,
  *  connector sweep and rendering — every assumption reads these, not literals. */
 export const VEHICLE_TYPES = {
@@ -200,8 +203,7 @@ export class TrafficSim {
     const edge = this.net.edges.get(step.edgeId);
     if (!edge) return true;
     // S08.1: same-lane lookup instead of a full scan (spawn is per-car).
-    const laneKey = `${step.edgeId}:${step.dir}:${step.lane ?? 0}`;
-    const sameLane = this._tickIndex?.byLane.get(laneKey);
+    const sameLane = this._tickIndex?.byLane.get(laneKey(step.edgeId, step.dir, step.lane));
     const pool = sameLane ?? this.cars.values();
     for (const other of pool) {
       if (other.step >= car.route.steps.length) continue;
@@ -242,47 +244,39 @@ export class TrafficSim {
       if (car._routeInvalid) this._maybeReroute(car);
     }
 
-    // 2. car following per (edge, dir, lane)
-    const lanes = new Map();
-    for (const car of this.cars.values()) {
-      const st = car.currentStep();
-      if (!st) continue;
-      const key = `${st.edgeId}:${st.dir}:${st.lane}`;
-      if (!lanes.has(key)) lanes.set(key, []);
-      lanes.get(key).push(car);
-      if (car._changing) {
-        const other = `${st.edgeId}:${st.dir}:${car._changing.toLane}`;
-        if (!lanes.has(other)) lanes.set(other, []);
-        lanes.get(other).push(car);
-      }
-    }
-    for (const list of lanes.values()) {
+    // 2. car following per (edge, dir, lane). A lane-changing car occupies
+    // both buckets for collision, but still moves exactly once.
+    for (const list of this._tickIndex.byLane.values()) {
       list.sort((a, b) => a.s - b.s);
       for (let i = 0; i < list.length; i++) {
         const car = list[i];
         const next = list[i + 1]; // ahead in same lane
-        let desired = intents.get(car.id);
-        if (next) {
-          const gap = next.s - car.s - next.length;
-          const follow = this._followSpeed(car.speed, Math.max(gap, 0), next.speed);
-          if (follow < desired - 1e-9 && car.speed < 0.5) {
-            // The controlling branch is the leader ahead, not a signal.
-            // Only stamped when actually stopped: flowing cars are not queued.
-            if (!this.waitReason.has(car.id)) this.waitReason.set(car.id, 'following');
-          }
-          desired = Math.min(desired, follow);
+        if (!next) continue;
+        const gap = next.s - car.s - next.length;
+        const follow = this._followSpeed(car.speed, Math.max(gap, 0), next.speed);
+        const desired = intents.get(car.id);
+        if (follow < desired - 1e-9 && car.speed < 0.5) {
+          // The controlling branch is the leader ahead, not a signal.
+          // Only stamped when actually stopped: flowing cars are not queued.
+          if (!this.waitReason.has(car.id)) this.waitReason.set(car.id, 'following');
         }
-        // move
-        car.speed += clamp(desired - car.speed, -30 * dt, 8 * dt);
-        car.speed = Math.max(0, car.speed);
-        car.s += car.speed * dt;
-        if (car.speed < 0.5) car.waiting += dt;
-        const st = car.currentStep();
-        const edge = net.edges.get(st.edgeId);
-        if (edge) {
-          edge._congAcc = (edge._congAcc || 0) + (car.speed < 2 ? 1 : 0);
-          edge._cars = (edge._cars || 0) + 1;
-        }
+        if (follow < desired) intents.set(car.id, follow);
+      }
+    }
+    for (const car of this.cars.values()) {
+      if (car.dead) continue;
+      const desired = intents.get(car.id);
+      if (desired === undefined) continue;
+      car.speed += clamp(desired - car.speed, -30 * dt, 8 * dt);
+      car.speed = Math.max(0, car.speed);
+      car.s += car.speed * dt;
+      if (car.speed < 0.5) car.waiting += dt;
+      const st = car.currentStep();
+      if (!st) continue;
+      const edge = net.edges.get(st.edgeId);
+      if (edge) {
+        edge._congAcc = (edge._congAcc || 0) + (car.speed < 2 ? 1 : 0);
+        edge._cars = (edge._cars || 0) + 1;
       }
     }
 
@@ -406,22 +400,74 @@ export class TrafficSim {
   // connector are free AND downstream has room. Release after the rear clears.
   /**
    * S08.1 per-tick index: laneKey -> cars, nodeId -> approaching cars.
-   * Built once; yield/conflict readers use it instead of full scans.
+   * Built once; yield/conflict readers use it instead of full scans. Lane
+   * membership is updated incrementally when a lateral transition starts or
+   * finishes, so following reuses this index instead of rebuilding it.
    */
   _indexTick() {
     const byLane = new Map();
     const byNode = new Map(); // to-nodeId -> cars approaching it
+    const byEdgeDir = new Map();
+    const junctions = new Map(); // nodeId -> close cars plus per-edge approach counts
     for (const car of this.cars.values()) {
       if (car.dead) continue;
       const st = car.currentStep();
       if (!st) continue;
-      const lk = `${st.edgeId}:${st.dir}:${st.lane}`;
-      if (!byLane.has(lk)) byLane.set(lk, []);
-      byLane.get(lk).push(car);
-      if (!byNode.has(st.to)) byNode.set(st.to, []);
-      byNode.get(st.to).push(car);
+      const edge = this.net.edges.get(st.edgeId);
+      const distToEnd = edge ? edge.total - car.s : Infinity;
+
+      const lk = laneKey(st.edgeId, st.dir, st.lane);
+      let list = byLane.get(lk);
+      if (!list) byLane.set(lk, list = []);
+      list.push(car);
+      if (car._changing && car._changing.toLane !== st.lane) {
+        const ck = laneKey(st.edgeId, st.dir, car._changing.toLane);
+        list = byLane.get(ck);
+        if (!list) byLane.set(ck, list = []);
+        list.push(car);
+      }
+
+      const edk = edgeDirKey(st.edgeId, st.dir);
+      list = byEdgeDir.get(edk);
+      if (!list) byEdgeDir.set(edk, list = []);
+      list.push(car);
+
+      list = byNode.get(st.to);
+      if (!list) byNode.set(st.to, list = []);
+      list.push(car);
+
+      let junction = junctions.get(st.to);
+      if (!junction) junctions.set(st.to, junction = { close: [], edges: new Map() });
+      if (distToEnd < 10 && edge) {
+        const node = this.net.nodes.get(st.to);
+        junction.close.push({ car, axis: node ? this._edgeAxis(edge, node) : 'x' });
+      }
+      let counts = junction.edges.get(st.edgeId);
+      if (!counts) junction.edges.set(st.edgeId, counts = { slow: 0, close: 0 });
+      if (distToEnd < 10) counts.close++;
+      if (distToEnd < 60 && car.speed < 3) counts.slow++;
     }
-    this._tickIndex = { byLane, byNode };
+    this._tickIndex = { byLane, byNode, byEdgeDir, junctions };
+  }
+
+  _addLaneOccupancy(car, lane) {
+    const st = car.currentStep();
+    if (!st || !this._tickIndex) return;
+    const key = laneKey(st.edgeId, st.dir, lane);
+    const list = this._tickIndex.byLane.get(key);
+    if (!list) {
+      this._tickIndex.byLane.set(key, [car]);
+    } else if (!list.includes(car)) {
+      list.push(car);
+    }
+  }
+
+  _removeLaneOccupancy(car, lane) {
+    const st = car.currentStep();
+    if (!st || !this._tickIndex) return;
+    const list = this._tickIndex.byLane.get(laneKey(st.edgeId, st.dir, lane));
+    const at = list?.indexOf(car) ?? -1;
+    if (at >= 0) list.splice(at, 1);
   }
 
   _connectorGate(car, edge, node, nextStep) {
@@ -442,15 +488,16 @@ export class TrafficSim {
     // Rebuilding swept geometry per car per tick dominated the profile.
     const rkey = this.restrictions === '*' ? '*' : this.restrictions instanceof Set ? [...this.restrictions].sort().join(',') : '';
     const ckey = `${node.id}|${rkey}|${this.net.version}`;
-    let conns = this._connCache?.get(ckey);
-    if (!conns) {
-      conns = buildJunctionConnectors(this.net, node.id, {
+    let cached = this._connCache?.get(ckey);
+    if (!cached) {
+      const list = buildJunctionConnectors(this.net, node.id, {
         restrictions: this.restrictions ?? null,
       });
+      cached = { byId: new Map(list.map(c => [c.id, c])) };
       if (!this._connCache || this._connCache.size > 500) this._connCache = new Map();
-      this._connCache.set(ckey, conns);
+      this._connCache.set(ckey, cached);
     }
-    const me = conns.find(c => c.id === cid);
+    const me = cached.byId.get(cid);
     if (!me) {
       this.waitReason.set(car.id, 'noRoute');
       return Math.min(distToEnd, 6);
@@ -466,8 +513,7 @@ export class TrafficSim {
     // S08.1: lane-index lookup instead of a full scan.
     const nEdge = this.net.edges.get(nextStep.edgeId);
     if (nEdge) {
-      const laneKey = `${nEdge.id}:${nextStep.dir}:${nextStep.lane}`;
-      const lanePool = this._tickIndex ? (this._tickIndex.byLane.get(laneKey) ?? []) : this.cars.values();
+      const lanePool = this._tickIndex ? (this._tickIndex.byLane.get(laneKey(nEdge.id, nextStep.dir, nextStep.lane)) ?? []) : this.cars.values();
       for (const other of lanePool) {
         if (other === car || other.dead) continue;
         if (this._tickIndex) {
@@ -541,9 +587,11 @@ export class TrafficSim {
       if (car._changing) {
         car._changing.elapsed += dt;
         if (car._changing.elapsed >= LANE_CHANGE.duration) {
-          st.lane = car._changing.toLane;
+          const finished = car._changing;
+          st.lane = finished.toLane;
           car._changing = null;
           car._cooldown = LANE_CHANGE.cooldown;
+          this._removeLaneOccupancy(car, finished.fromLane);
         }
         continue;
       }
@@ -578,12 +626,15 @@ export class TrafficSim {
         fromLane: st.lane, toLane: needLane, startS: car.s,
         duration: LANE_CHANGE.duration, elapsed: 0,
       };
+      this._addLaneOccupancy(car, needLane);
       this.waitReason.delete(car.id);
     }
   }
 
   /** Cars on the same edge+direction for gap checks (includes changers). */
   _laneIndex(edge, dir, self) {
+    const indexed = this._tickIndex?.byEdgeDir.get(edgeDirKey(edge.id, dir));
+    if (indexed) return { cars: indexed.filter(o => o !== self && !o.dead) };
     const cars = [];
     for (const o of this.cars.values()) {
       if (o === self || o.dead) continue;
@@ -669,8 +720,7 @@ export class TrafficSim {
     if (nextStep && node.edges.size > 1 && distToEnd < 50) {
       const nEdge = net.edges.get(nextStep.edgeId);
       if (nEdge) {
-        const laneKey = `${nEdge.id}:${nextStep.dir}:${nextStep.lane}`;
-        const pool2 = this._tickIndex ? (this._tickIndex.byLane.get(laneKey) ?? []) : this.cars.values();
+        const pool2 = this._tickIndex ? (this._tickIndex.byLane.get(laneKey(nEdge.id, nextStep.dir, nextStep.lane)) ?? []) : this.cars.values();
         for (const other of pool2) {
           if (other === car || other.dead) continue;
           if (this._tickIndex) {
@@ -757,42 +807,70 @@ export class TrafficSim {
     // occupied intersection zone check (S08.1: node-indexed, not a full
     // scan; falls back to a full scan when no tick index exists, e.g. a
     // direct _mustYield call outside update()).
-    const nodePool = this._tickIndex ? (this._tickIndex.byNode.get(node.id) ?? []) : this.cars.values();
+    let ourAxis = null;
+    if (this._tickIndex) {
+      const junction = this._tickIndex.junctions.get(node.id);
+      for (const close of junction?.close ?? []) {
+        if (close.car === car || close.car.dead) continue;
+        ourAxis ??= this._edgeAxis(edge, node);
+        if (this._crosses(ourAxis, close.axis)) return Math.min(distToEnd, 6);
+      }
+      for (const e2 of this._rightEdges(node, edge)) {
+        const counts = junction?.edges.get(e2.id);
+        if (counts && (counts.slow > 0 || counts.close > 0)) return Math.min(distToEnd, 6);
+      }
+      return null;
+    }
+
+    const nodePool = [...this.cars.values()];
     for (const other of nodePool) {
       if (other === car || other.dead) continue;
       const os = other.currentStep();
-      if (!os) continue;
-      if (os.to === node.id) {
-        const oe = net.edges.get(os.edgeId);
-        if (oe && oe.total - other.s < 10) {
-          // other is crossing; yield unless we have priority (coming from its right)
-          const theirAxis = this._edgeAxis(net.edges.get(os.edgeId), node);
-          const ourAxis = this._edgeAxis(edge, node);
-          if (this._crosses(ourAxis, theirAxis)) return Math.min(distToEnd, 6);
-        }
+      if (!os || os.to !== node.id) continue;
+      const oe = net.edges.get(os.edgeId);
+      if (oe && oe.total - other.s < 10) {
+        // other is crossing; yield unless we have priority (coming from its right)
+        const theirAxis = this._edgeAxis(oe, node);
+        ourAxis ??= this._edgeAxis(edge, node);
+        if (this._crosses(ourAxis, theirAxis)) return Math.min(distToEnd, 6);
       }
     }
     // yield to the right: any car approaching on a edge to our right within lookahead
-    const myDirIn = this._incomingAngle(edge, node);
-    for (const eid of node.edges) {
-      if (eid === edge.id) continue;
-      const e2 = net.edges.get(eid);
-      if (!e2) continue;
-      const theirDirIn = this._incomingAngle(e2, node);
-      const rel = ((theirDirIn - myDirIn) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-      // a car coming from our right has rel ≈ 3π/2 (i.e., -π/2)
-      const fromRight = Math.abs(rel - Math.PI * 1.5) < 0.5;
-      if (!fromRight) continue;
+    for (const e2 of this._rightEdges(node, edge)) {
       for (const other of nodePool) {
         if (other === car || other.dead) continue;
         const os = other.currentStep();
-        if (!os || os.edgeId !== eid || os.to !== node.id) continue;
+        if (!os || os.edgeId !== e2.id || os.to !== node.id) continue;
         const od = e2.total - other.s;
         if (od < lookahead && other.speed < 3) return Math.min(distToEnd, 6);
         if (od < 10) return Math.min(distToEnd, 6);
       }
     }
     return null;
+  }
+
+  _rightEdges(node, edge) {
+    if (this._rightCacheVersion !== this.net.version) {
+      this._rightCache = new WeakMap();
+      this._rightCacheVersion = this.net.version;
+    }
+    let byEdge = this._rightCache.get(node);
+    if (!byEdge) this._rightCache.set(node, byEdge = new WeakMap());
+    const cached = byEdge.get(edge);
+    if (cached) return cached;
+    const myDirIn = this._incomingAngle(edge, node);
+    const out = [];
+    for (const eid of node.edges) {
+      if (eid === edge.id) continue;
+      const e2 = this.net.edges.get(eid);
+      if (!e2) continue;
+      const theirDirIn = this._incomingAngle(e2, node);
+      const rel = ((theirDirIn - myDirIn) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      // a car coming from our right has rel ≈ 3π/2 (i.e., -π/2)
+      if (Math.abs(rel - Math.PI * 1.5) < 0.5) out.push(e2);
+    }
+    byEdge.set(edge, out);
+    return out;
   }
 
   _incomingAngle(edge, node) {
