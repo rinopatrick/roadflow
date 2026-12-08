@@ -22,3 +22,21 @@ describe('executable scenario reference', () => {
     assert.equal(solved.objectives[0].ok, true, `reference solution did not pass: ${solved.objectives[0].reason ?? 'unknown'}`);
   });
 });
+
+describe('scenario fixture topology', () => {
+  it('congested-t connects its visual crossing as one navigable junction', async () => {
+    const { congestedT } = await import('../src/content/scenarios.js');
+    const { validateSnapshot, hydrateWorld } = await import('../src/worldSnapshot.js');
+    const { findPath } = await import('../src/pathfinding.js');
+    const scenario = congestedT();
+    const valid = validateSnapshot(scenario.initialSnapshot);
+    assert.equal(valid.ok, true, JSON.stringify(valid.errors));
+    const world = hydrateWorld(valid.data);
+    const buildings = [...world.eco.buildings.values()];
+    const stemHouse = buildings.find(b => b.type === 'house' && b.x === 60 && b.y === 180);
+    const shop = buildings.find(b => b.type === 'shop');
+    assert.ok(stemHouse && shop, 'fixture must contain its stated stem home and shop');
+    assert.ok(findPath(world.net, stemHouse.drivewayNode, shop.drivewayNode),
+      'the T crossing must be navigable, not merely two overlapping polylines');
+  });
+});

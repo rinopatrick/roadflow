@@ -23,11 +23,9 @@ function baseWorld(seed, profile = 'plains') {
 }
 
 function road(world, controls, cls = 'street') {
-  const a = world.net._makeNode(controls[0][0], controls[0][1], 'plain');
-  const b = world.net._makeNode(controls[1][0], controls[1][1], 'plain');
-  const e = world.net._makeEdge(a.id, b.id, cls, []);
-  world.net.resampleEdge(e);
-  return e;
+  const created = world.net.addRoad(controls, cls);
+  if (!created.edgeIds.length) throw new Error(`fixture road refused: ${created.reason ?? 'unknown reason'}`);
+  return created.edgeIds.map(id => world.net.edges.get(id));
 }
 
 function snap(world) {
@@ -121,8 +119,6 @@ export function signalCorridor() {
   const world = baseWorld(55);
   road(world, [[-400, 0], [400, 0]], 'avenue');
   for (const x of [-200, 0, 200]) {
-    const a = world.net._makeNode(x, 0, 'plain');
-    void a;
     road(world, [[x, 0], [x, 250]]);
     road(world, [[x, 0], [x, -250]]);
   }
