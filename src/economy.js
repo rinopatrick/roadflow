@@ -232,11 +232,11 @@ export class Economy {
    * work/shop access come from reachability; the environment supplies only
    * the env component. Null = legacy behavior (satisfaction 1).
    */
-  updateSatisfaction(home) {
+  updateSatisfaction(home, options = {}) {
     if (!this.environment) { home.satisfaction = 1; return 1; }
     const work = home.reach?.workId ? 1 : 0;
     const shop = home.reach?.shopId ? 1 : 0;
-    const r = this.environment.satisfaction({ id: home.id, x: home.x, y: home.y, work, shop }, this._satDt ?? 1);
+    const r = this.environment.satisfaction({ id: home.id, x: home.x, y: home.y, work, shop }, this._satDt ?? 1, options);
     home.satisfaction = r.value;
     home.satisfactionDetail = { work: r.work, shop: r.shop, env: r.env, air: r.air, noise: r.noise, park: r.park };
     return r.value;

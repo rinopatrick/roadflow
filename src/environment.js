@@ -96,18 +96,18 @@ export class Environment {
   }
 
   /** One satisfaction evaluation (no EMA): {value, work, shop, env, air, noise}. */
-  evaluate(home) {
+  evaluate(home, { envWeight = 1 } = {}) {
     const air = this.airAt(home.x, home.y);
     const noise = this.noiseAt(home.x, home.y);
-    const penalty = clamp01(0.6 * air + 0.4 * noise);
+    const penalty = clamp01((0.6 * air + 0.4 * noise) * envWeight);
     const park = this.parkBonusAt(home.x, home.y);
     const value = clamp01(0.45 * (home.work ?? 0) + 0.35 * (home.shop ?? 0) + 0.20 * (1 - penalty) + park);
     return { value, work: home.work ?? 0, shop: home.shop ?? 0, env: 1 - penalty, air, noise, park };
   }
 
   /** EMA-smoothed satisfaction with tau 30s. Returns same shape as evaluate. */
-  satisfaction(home, dt) {
-    const now = this.evaluate(home);
+  satisfaction(home, dt, options = {}) {
+    const now = this.evaluate(home, options);
     const prev = this._satisfaction.get(home.id) ?? now.value;
     const alpha = 1 - Math.exp(-dt / ENV_LIMITS.satisfactionTau);
     const value = prev + (now.value - prev) * alpha;

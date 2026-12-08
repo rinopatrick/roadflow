@@ -17,13 +17,15 @@ import { sfx, setAudioEnabled, audioEnabled, setVolumes } from './audio.js';
 import { validateSettings } from './a11y.js';
 import { reconcileTrafficAfterEdit } from './access.js';
 import { MILESTONES } from './economy.js';
+import { rulesFor } from './rules.js';
+import { PROFILES } from './mapProfiles.js';
 import { boundsOfWorld, fitBounds, starterRegion } from './camera.js';
 import { tutorialStep, tutorialWorldSnapshot } from './tutorial.js';
 import { ConstructionCursor, arrowDirection } from './construction.js';
 import { createHistory, COMMAND_KIND } from './worldCommands.js';
 import { createCityServices } from './cityServices.js';
 import { evaluateRoadDraft, DRAFT_MODE } from './roadDraft.js';
-import { pickEdgeAt } from './picking.js';
+import { pickEdgeAt, pickLevelAt } from './picking.js';
 import { evaluateGridDraft } from './gridDraft.js';
 import { roadDimensions } from './roadProfiles.js';
 import {
@@ -48,6 +50,7 @@ const renderer = new Renderer(canvas);
 let terrain, net, traffic, eco, services;
 let ids = createIdSource();   // world-owned ID source (deterministic, collision-free)
 let speed = 1;
+let currentDifficulty = 'normal';
 let draft = [];            // road draft control points (raw, unsnapped)
 let draftRecord = null;    // the evaluated record the preview and commit share
 let snapDisabled = false;  // Alt held: no snapping
@@ -82,19 +85,27 @@ let dock = null;
 // simulation clock (CONTRACTS.md section 2). A second counter is what allowed
 // the renderer to display a phase the simulator was not obeying (EVIDENCE E04).
 
-function newGame(seed = (() => {
-  const p = new URLSearchParams(location.search).get('seed');
-  return p ? (parseInt(p, 10) || 0) : (Math.random() * 1e9) | 0;
-})()) {
+function newGame(options = {}) {
+  if (typeof options === 'number') options = { seed: options };
+  const querySeed = new URLSearchParams(location.search).get('seed');
+  const seed = Number.isInteger(options.seed) && options.seed >= 0
+    ? options.seed
+    : querySeed ? (parseInt(querySeed, 10) || 0) : (Math.random() * 1e9) | 0;
+  const profile = PROFILES.includes(options.profile) ? options.profile : 'plains';
+  const difficulty = ['easy', 'normal', 'hard'].includes(options.difficulty) ? options.difficulty : 'normal';
+  currentDifficulty = difficulty;
+
   const worldIds = createIdSource();
   const worldNet = new RoadNetwork({ ids: worldIds });
   // Simulation randomness is seeded from the same seed as the terrain, so a
   // seed fully determines the world rather than only its geography.
   const worldTraffic = new TrafficSim(worldNet, { rng: makeRng(seed) });
-  const worldEco = new Economy(worldNet, new Terrain(seed), seed);
+  const worldTerrain = new Terrain(seed, { profile });
+  const worldEco = new Economy(worldNet, worldTerrain, seed);
+  worldEco.batch = { ...rulesFor(difficulty).startBatch };
 
   replaceWorld({
-    terrain: worldEco.terrain,
+    terrain: worldTerrain,
     net: worldNet,
     traffic: worldTraffic,
     eco: worldEco,
@@ -102,7 +113,7 @@ function newGame(seed = (() => {
     camera: renderer.cam,
     // S08.2 a11y settings ride settings (persisted separately from saves
     // by the save layer keying; reset-to-defaults never clears saves).
-    settings: { speed, audio: audioEnabled(), master: 1, sfx: 1, uiScale: 1, reducedMotion: false },
+    settings: { speed, audio: audioEnabled(), difficulty, master: 1, sfx: 1, uiScale: 1, reducedMotion: false },
   });
 
   // A fresh map is framed on its starter region, not on the origin: the origin
@@ -146,7 +157,7 @@ function getWorld() {
   return {
     terrain, net, traffic, eco, ids, services,
     camera: renderer.cam,
-    settings: { speed, audio: audioEnabled() },
+    settings: { speed, audio: audioEnabled(), difficulty: currentDifficulty },
   };
 }
 
@@ -163,12 +174,14 @@ function replaceWorld(world) {
   traffic = world.traffic;
   eco = world.eco;
   ids = world.ids;
-  services = world.services ?? createCityServices({ terrain, net, traffic, eco, ids });
+  services = world.services ?? createCityServices({ terrain, net, traffic, eco, ids, settings: world.settings });
+  if (world.services) services.world = { ...services.world, settings: world.settings };
 
   // The renderer holds `cam` by reference; copy the values into it so existing
   // references stay valid instead of being replaced.
   if (world.camera) Object.assign(renderer.cam, world.camera);
   if (world.settings) {
+    currentDifficulty = ['easy', 'normal', 'hard'].includes(world.settings.difficulty) ? world.settings.difficulty : currentDifficulty;
     // Both settings are applied through the same path the controls use, so the
     // visible state cannot disagree with the world after a load or import.
     // `applyAudio` used to be skipped here: the audio module was updated but the
@@ -179,6 +192,7 @@ function replaceWorld(world) {
 
   bindWorldCallbacks();
   selected = null;
+  lastEdgePick = null;
   dirty = false;   // a freshly adopted world has no unsaved edits
   clock.reset();
   closeInspect();
@@ -585,7 +599,7 @@ function bulldoze(x, y) {
   // node?
   const n = net._snapNode(x, y);
   const nodeHitR = 14 / renderer.cam.zoom;
-  if (n && dist(x, y, n.x, n.y) < nodeHitR) {
+  if (n && pickLevelAt(n.z ?? 0) === ui.pickZ && dist(x, y, n.x, n.y) < nodeHitR) {
     const isRing = n.isRing || (n.edges.size && [...n.edges].some(eid => net.edges.get(eid)?.ring));
     if (isRing) {
       // Bulldozing any part of a roundabout removes the whole ring, and the
@@ -603,12 +617,9 @@ function bulldoze(x, y) {
     }
     return;
   }
-  // edge?
-  let best = null, bd = 10 / renderer.cam.zoom;
-  for (const e of net.edges.values()) {
-    const { s, d } = projectDist(e, x, y);
-    if (d < bd) { bd = d; best = e; }
-  }
+  // edge: use the same height-aware candidate path as selection.
+  const hit = pickEdgeAt(net, x, y, { z: ui.pickZ, radius: 10 / renderer.cam.zoom });
+  const best = hit?.edge ?? null;
   if (best) {
     const isRing = !!best.ring;
     const cmd = isRing
@@ -662,7 +673,7 @@ function openBuildingInspect(b) {
  * routes. Every option is validated BEFORE the click, so a disabled button
  * carries the reason it is unavailable rather than failing on commit.
  */
-function openRoadInspect(edge) {
+function openRoadInspect(edge, hit = null) {
   const dim = roadDimensions(edge);
   const arrows = dim.backward > 0 ? `${dim.forward} ⇄ ${dim.backward}` : `${dim.forward} → one-way`;
   let rows = '';
@@ -695,6 +706,9 @@ function openRoadInspect(edge) {
     + dim.speed + ' wu/s</span></div>'
     + '<div class="row"><span>Length</span><span class="v">'
     + edge.total.toFixed(0) + ' wu</span></div>'
+    + '<div class="row"><span>Grade</span><span class="v">'
+    + (edge.grade?.kind ?? 'ground') + ' · z ' + (edge.grade?.za ?? 0).toFixed(1) + '→' + (edge.grade?.zb ?? 0).toFixed(1) + '</span></div>'
+    + (hit ? '<div class="row"><span>Picked height</span><span class="v">' + hit.z.toFixed(1) + ' wu</span></div>' : '')
     + '<label>Upgrade in place</label>'
     + rows, undefined, 'road');
 
@@ -724,7 +738,7 @@ function select(x, y) {
     }
   }
   const n = net._snapNode(x, y);
-  if (n && dist(x, y, n.x, n.y) < 16 / renderer.cam.zoom) {
+  if (n && pickLevelAt(n.z ?? 0) === ui.pickZ && dist(x, y, n.x, n.y) < 16 / renderer.cam.zoom) {
     selected = { kind: 'node', id: n.id };
     if (n.type === 'light') { openLightInspect(n); return; }
     const names = { plain: 'Junction', roundabout: 'Roundabout', driveway: 'Driveway', light: 'Traffic light' };
@@ -745,7 +759,7 @@ function select(x, y) {
   // ground or wholly elevated. A repeated click at the same overlap is the
   // explicit cycle-overlapping-target action.
   const radius = 10 / renderer.cam.zoom;
-  const repeat = lastEdgePick && Math.hypot(x - lastEdgePick.x, y - lastEdgePick.y) <= radius;
+  const repeat = lastEdgePick && lastEdgePick.z === ui.pickZ && Math.hypot(x - lastEdgePick.x, y - lastEdgePick.y) <= radius;
   const cycle = repeat ? lastEdgePick.cycle + 1 : 0;
   const hit = pickEdgeAt(net, x, y, {
     z: ui.pickZ,
@@ -754,9 +768,9 @@ function select(x, y) {
     cycleAcrossLayers: repeat,
   });
   if (hit) {
-    lastEdgePick = { x, y, cycle };
+    lastEdgePick = { x, y, cycle, z: ui.pickZ };
     selected = { kind: 'edge', id: hit.edge.id };
-    openRoadInspect(hit.edge);
+    openRoadInspect(hit.edge, hit);
     return;
   }
 

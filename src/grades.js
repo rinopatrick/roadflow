@@ -39,6 +39,9 @@ export function validateGrade(grade, lengthWu) {
     return { ok: false, reason: `unknown grade kind: ${kind}` };
   }
   const { za = 0, zb = 0 } = grade ?? {};
+  if (!Number.isFinite(za) || !Number.isFinite(zb)) {
+    return { ok: false, reason: 'grade endpoint heights must be finite numbers' };
+  }
   if (kind === 'ground') {
     if (za !== 0 || zb !== 0) return { ok: false, reason: 'ground grade must sit at z=0' };
     return { ok: true };

@@ -10,6 +10,7 @@
 import { ui } from './controller.js';
 import { icon } from '../icons.js';
 import { LAYERS, nextOverlay } from '../layers.js';
+import { GRADE_LEVELS } from '../grades.js';
 
 /**
  * @param {{onChange?: (overlayId: string|null) => void}} [options]
@@ -21,13 +22,15 @@ export function initLayers({ onChange } = {}) {
   legend.innerHTML = '';
 
   // Elevation picking is not an analytic overlay. It answers the S05 question
-  // “which deck does a click inspect?” and therefore lives beside the layer
+  // "which deck does a click inspect?" and therefore lives beside the layer
   // controls, with a text label rather than a colour-only affordance.
   const pickLabel = document.createElement('span');
   pickLabel.className = 'pick-label';
   pickLabel.textContent = 'Pick';
   buttons.appendChild(pickLabel);
-  for (const level of [{ z: 0, label: 'Ground' }, { z: 12, label: 'Bridge' }, { z: -12, label: 'Tunnel' }]) {
+  const labels = { 0: 'Ground', 12: 'Bridge', '-12': 'Tunnel' };
+  const orderedLevels = [...GRADE_LEVELS].sort((a, b) => Math.abs(a) - Math.abs(b) || b - a);
+  for (const level of orderedLevels.map(z => ({ z, label: labels[z] }))) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'layer-btn pick-btn';

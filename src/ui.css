@@ -321,6 +321,24 @@ html, body {
 }
 #help button:hover { background: #111418; }
 
+
+#newCitySetup {
+  margin-top: var(--space-4); padding: var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface);
+}
+#newCitySetup .setup-grid {
+  display: grid; grid-template-columns: 78px 1fr; gap: 8px 10px; align-items: center;
+}
+#newCitySetup label { font-size: 12px; font-weight: 600; color: var(--muted); }
+#newCitySetup select, #newCitySetup input {
+  min-height: 32px; width: 100%; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface-raised); color: var(--ink); font: inherit; padding: 0 8px;
+}
+#newCitySetup .seedrow { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+#newCitySetup #btnCopySeed { min-height: 32px; margin: 0; padding: 0 10px; font-size: 12px; }
+#newCityPreview { min-height: 18px; margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+
 /* ---- Compact desktop: tighten the band, dock the inspector as a sheet ---- */
 @media (max-width: 1200px) {
   #topband { gap: var(--space-3); padding: 0 var(--space-3); }

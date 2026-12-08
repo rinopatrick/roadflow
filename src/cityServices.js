@@ -5,6 +5,7 @@ import { Logistics } from './logistics.js';
 import { Environment } from './environment.js';
 import { rushMultiplier } from './events.js';
 import { findPath } from './pathfinding.js';
+import { rulesFor } from './rules.js';
 
 export class CityServices {
   constructor(world) {
@@ -85,20 +86,25 @@ export class CityServices {
     };
   }
 
+  rules() {
+    return rulesFor(this.world.settings?.difficulty);
+  }
+
   update(dt) {
     const { eco, traffic } = this.world;
+    const rules = this.rules();
     this._syncLogisticsBuildings();
     this.environment.update(dt);
     this.logistics.update(dt);
     this._generateDemand(dt);
     this.demand.dispatchAll((from, to, journey) => this._spawnJourneyVehicle(from, to, journey), traffic.time);
-    this.demand.expire(traffic.time);
+    this.demand.expire(traffic.time, rules.serviceDeadline);
     this._dispatchFreight();
     eco._satDt = dt;
     for (const b of eco.buildings.values()) {
       if (b.type === 'house') {
         this._updateReach(b);
-        eco.updateSatisfaction(b);
+        eco.updateSatisfaction(b, { envWeight: rules.envWeight });
       }
     }
   }
@@ -125,7 +131,7 @@ export class CityServices {
 
   _generateDemand(dt) {
     const { eco, traffic } = this.world;
-    const rate = rushMultiplier(traffic.time);
+    const rate = rushMultiplier(traffic.time) * this.rules().demandRate;
     for (const b of eco.buildings.values()) {
       if (b.type !== 'house') continue;
       b.tripTimer -= dt * rate;

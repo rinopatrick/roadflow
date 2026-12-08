@@ -6,7 +6,7 @@
  "language": "English",
  "publicationAuthorized": false,
  "implementationAuthorized": "S00.1 through S02.5b (operator approved each task sequentially; S02.1-S02.4 approved collectively, S02.5a and S02.5b approved individually)",
- "nextTask": "",
+ "nextTask": "S05.2",
  "followUpsCompleted": [
   {
    "id": "S01.1b",
@@ -1774,7 +1774,9 @@
      "note": "directional road profiles"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened after review: bridge rendering and picking are only partly height-aware; painter order still does not guarantee deck-over-lower-vehicle occlusion and required browser evidence is missing."
+   ]
   },
   {
    "id": "S04.2",
@@ -1791,7 +1793,9 @@
      "note": "junction connectors and legal route graph"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened because it depends on incomplete bridge/ramp interaction; tunnel picking/render evidence remains incomplete even though tunnel decks are excluded from the normal elevated pass."
+   ]
   },
   {
    "id": "S04.3",
@@ -1808,7 +1812,9 @@
      "note": "safe lane changes"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened because interchange template connectivity matrix and queue-stress evidence are missing; downstream completion claims must be revalidated after S05.2/S05.3."
+   ]
   },
   {
    "id": "S04.4",
@@ -1825,7 +1831,9 @@
      "note": "movement phases and protected turns"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened after review: map profile generation exists and the new-city setup is being wired, but full browser/manual verification of all profiles and starter preview evidence is incomplete."
+   ]
   },
   {
    "id": "S04.5",
@@ -1842,7 +1850,9 @@
      "note": "explainable congestion and rerouting"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened after review: difficulty data exists and partial runtime scaling is being wired, but pacing fixtures, reward preview/history, menu coverage and operator pacing approval are incomplete."
+   ]
   },
   {
    "id": "S04.6",
@@ -1859,7 +1869,9 @@
      "note": "roundabout and lane-system acceptance"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened because the R2 parity candidate depended on incomplete S06.4/S06.5 evidence and did not include the required real-time mixed-session validation."
+   ]
   },
   {
    "id": "S05.1",
@@ -1876,11 +1888,13 @@
      "note": "explicit grade model"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened after review: scenario fixtures exist but are not playable in the game; several fixtures are internally incoherent and most reference solutions are empty/unexecuted."
+   ]
   },
   {
    "id": "S05.2",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S05.1"
    ],
@@ -1893,11 +1907,13 @@
      "note": "bridge and ramp construction"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened after review: experiment comparison/export workflow is not integrated in the game and existing metric evidence is not an honest paired run."
+   ]
   },
   {
    "id": "S05.3",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S05.2"
    ],
@@ -1910,11 +1926,13 @@
      "note": "tunnels"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened after review: only rush-hour demand modulation is live; incidents, closures and service dispatch are not playable or correctly integrated."
+   ]
   },
   {
    "id": "S05.4",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S05.3"
    ],
@@ -1927,7 +1945,9 @@
      "note": "interchange templates"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened after review: budget plumbing is partial and not part of a validated playable loop."
+   ]
   },
   {
    "id": "S06.1",
@@ -1944,7 +1964,9 @@
      "note": "capacity-aware demand"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened after review: transit engine tests exist but stops, lines, buses, passenger ownership and rendering are not playable gameplay."
+   ]
   },
   {
    "id": "S06.2",
@@ -1961,7 +1983,9 @@
      "note": "S06.2"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened after review: walking engine tests exist but validated sidewalks, crossings, mode choice and pedestrian rendering are not playable gameplay."
+   ]
   },
   {
    "id": "S06.3",
@@ -1978,11 +2002,13 @@
      "note": "S06.3"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened after review: R3 scenario evidence was false because reference solutions are mostly empty and none is executed against the real command/runtime path."
+   ]
   },
   {
    "id": "S06.4",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S06.3"
    ],
@@ -1995,11 +2021,13 @@
      "note": "S06.4"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened after review: benchmark evidence does not cover the required vehicle/building/pedestrian mix, large case, render/input/memory measurements or repeated runs."
+   ]
   },
   {
    "id": "S06.5",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S06.4"
    ],
@@ -2012,11 +2040,13 @@
      "note": "S06.5"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened because accessibility/input compatibility depends on incomplete preceding release evidence and the required browser matrix/manual keyboard walkthrough remains unproven."
+   ]
   },
   {
    "id": "S06.6",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S06.5"
    ],
@@ -2029,11 +2059,13 @@
      "note": "S06.6"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened because packaging exists but its release validation depends on incomplete S08.1/S08.2 evidence and packaged browser smoke must be rerun after current runtime changes."
+   ]
   },
   {
    "id": "S07.1",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S06.6"
    ],
@@ -2046,11 +2078,13 @@
      "note": "S07.1"
     }
    ],
-   "notes": []
+   "notes": [
+    "Reopened after review: R4 evidence overstated completed systems; checklist gates for scenarios, performance, manual study, browser matrix and grade interaction remain open."
+   ]
   },
   {
    "id": "S07.2",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S07.1"
    ],
@@ -2067,7 +2101,7 @@
   },
   {
    "id": "S07.3",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S07.2"
    ],
@@ -2084,7 +2118,7 @@
   },
   {
    "id": "S07.4",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S07.3"
    ],
@@ -2101,7 +2135,7 @@
   },
   {
    "id": "S07.5",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S07.4"
    ],
@@ -2118,7 +2152,7 @@
   },
   {
    "id": "S07.6",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S07.5"
    ],
@@ -2135,7 +2169,7 @@
   },
   {
    "id": "S07.7",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S07.6"
    ],
@@ -2152,7 +2186,7 @@
   },
   {
    "id": "S08.1",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S07.7"
    ],
@@ -2169,7 +2203,7 @@
   },
   {
    "id": "S08.2",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S08.1"
    ],
@@ -2186,7 +2220,7 @@
   },
   {
    "id": "S08.3",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S08.2"
    ],
@@ -2203,7 +2237,7 @@
   },
   {
    "id": "S08.4",
-   "status": "done",
+   "status": "pending",
    "dependsOn": [
     "S08.3"
    ],

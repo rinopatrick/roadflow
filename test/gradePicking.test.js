@@ -40,6 +40,37 @@ describe('grade-aware edge picking', () => {
     assert.equal(second.edge.id, 'bridge-north-south');
   });
 
+
+  it('maps continuous ramp height to the nearest signed picking band instead of rejecting mid-ramp clicks', () => {
+    const up = netWith(edge('up-ramp', [[0, 0], [100, 0]], { kind: 'ramp', za: 0, zb: 12 }));
+    const down = netWith(edge('down-ramp', [[0, 0], [100, 0]], { kind: 'ramp', za: 0, zb: -12 }));
+    assert.equal(pickEdgeAt(up, 50, 0, { z: 12, radius: 2 })?.edge.id, 'up-ramp');
+    assert.equal(pickEdgeAt(down, 50, 0, { z: -12, radius: 2 })?.edge.id, 'down-ramp');
+  });
+
+  it('uses visible height before geometric distance when candidates overlap', () => {
+    const net = netWith(
+      edge('low-close', [[-50, 0], [50, 0]], { kind: 'ground', za: 0, zb: 0 }),
+      edge('high-farther', [[0, -50], [0, 50]], { kind: 'bridge', za: 12, zb: 12 }),
+    );
+    const [first] = edgeCandidatesAt(net, 0.5, 0, 3);
+    assert.equal(first.edge.id, 'high-farther');
+  });
+
+  it('keeps active-layer candidates ahead of other layers while cycling', () => {
+    const hit = pickEdgeAt(crossing, 0, 0, { z: 0, radius: 2, cycle: 1, cycleAcrossLayers: true });
+    assert.equal(hit.edge.id, 'bridge-north-south');
+    const wrapped = pickEdgeAt(crossing, 0, 0, { z: 0, radius: 2, cycle: 2, cycleAcrossLayers: true });
+    assert.equal(wrapped.edge.id, 'ground-east-west');
+  });
+
+  it('uses the actual paved width as a floor for hit tolerance', () => {
+    const wide = edge('wide', [[-50, 0], [50, 0]], { kind: 'ground', za: 0, zb: 0 });
+    wide.cls = 'highway';
+    const net = netWith(wide);
+    assert.equal(pickEdgeAt(net, 0, 13, { z: 0, radius: 1 })?.edge.id, 'wide');
+  });
+
   it('returns null when no candidate is compatible with the active layer', () => {
     assert.equal(pickEdgeAt(crossing, 0, 0, { z: -12, radius: 2 }), null);
   });

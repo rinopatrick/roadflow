@@ -91,6 +91,29 @@
     <div class="card">
       <h2>Roadflow</h2>
       <p id="startPrompt">A city builder focused on the fun part: <b>roads and traffic</b>.</p>
+      <div id="newCitySetup" aria-label="New city setup">
+        <div class="setup-grid">
+          <label for="newCityProfile">Map</label>
+          <select id="newCityProfile">
+            <option value="plains">Plains</option>
+            <option value="river">River</option>
+            <option value="coast">Coast</option>
+            <option value="highlands">Highlands</option>
+          </select>
+          <label for="newCitySeed">Seed</label>
+          <div class="seedrow">
+            <input id="newCitySeed" type="number" min="0" step="1" inputmode="numeric">
+            <button type="button" id="btnCopySeed" title="Copy seed">Copy</button>
+          </div>
+          <label for="newCityDifficulty">Difficulty</label>
+          <select id="newCityDifficulty">
+            <option value="easy">Easy</option>
+            <option value="normal" selected>Normal</option>
+            <option value="hard">Hard</option>
+          </select>
+        </div>
+        <p id="newCityPreview" aria-live="polite"></p>
+      </div>
       <div id="startOptions" style="margin-top:14px;display:flex;flex-direction:column;gap:8px">
         <button class="menu-btn" id="btnTutorial" style="justify-content:center;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--accent);color:var(--surface-raised);font-weight:600">Tutorial</button>
         <button class="menu-btn" id="btnSandbox" style="justify-content:center;border:1px solid var(--line);border-radius:var(--radius-md)">Sandbox</button>

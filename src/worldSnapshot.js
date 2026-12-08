@@ -28,6 +28,7 @@ import { Economy } from './economy.js';
 import { TrafficSim, Car, getCarIdCounter, setCarIdCounter } from './traffic.js';
 import { createIdSource, makeRng } from './core.js';
 import { createCityServices } from './cityServices.js';
+import { validateGrade, JUNCTION_Z_TOL } from './grades.js';
 
 /** Current snapshot schema version. v6 carries scenario state (S07.1). */
 export const SNAPSHOT_VERSION = 6;
@@ -53,6 +54,8 @@ const CAR_DATA_FIELDS = [
   'speedFactor', 'tripTimer', 'purpose', 'homeId', 'destId', 'originTime', 'kind', 'shipmentId',
   // S04.3 lane-change state: a save mid-transition resumes the transition.
   '_changing', '_cooldown', '_rerouted',
+  // S04.2 connector ownership is live safety state, not a derived cache.
+  '_heldConnector', '_heldConnectorStep', '_heldConflicts',
 ];
 
 /** Settings fields that are saved. */
@@ -106,6 +109,7 @@ export function serializeWorld(world) {
       stats: { ...traffic.stats },
       rngState: traffic.rng.getState(),
       nextCarId: getCarIdCounter(),
+      reservations: Object.fromEntries([...traffic.reservations.entries()].sort()),
       cars: [...traffic.cars.values()].map(car => {
         const out = {};
         for (const f of CAR_DATA_FIELDS) out[f] = car[f];
@@ -218,6 +222,7 @@ function sanitizeBuilding(b) {
 
 function sanitizeCar(car) {
   const out = pick(car, CAR_DATA_FIELDS);
+  if (Array.isArray(out._heldConflicts)) out._heldConflicts = out._heldConflicts.filter(id => typeof id === 'string');
   if (isObject(car.route)) {
     out.route = {
       nodes: Array.isArray(car.route.nodes) ? car.route.nodes.filter(id => typeof id === 'string') : [],
@@ -225,6 +230,14 @@ function sanitizeCar(car) {
     };
   }
   return out;
+}
+
+function polylineLength(pts) {
+  let total = 0;
+  for (let i = 1; i < (pts?.length ?? 0); i++) {
+    total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  }
+  return total;
 }
 
 /**
@@ -303,6 +316,21 @@ export function validateSnapshot(raw) {
     }
     if (e.pts !== undefined && (!Array.isArray(e.pts) || e.pts.length < 2)) {
       return fail(`edge ${e.id} has malformed sampled geometry`);
+    }
+    if (e.grade !== undefined) {
+      if (!isObject(e.grade)) return fail(`edge ${e.id} has malformed grade`);
+      const length = polylineLength(Array.isArray(e.pts) ? e.pts : e.controls);
+      const verdict = validateGrade(e.grade, length);
+      if (!verdict.ok) return fail(`edge ${e.id} has invalid grade: ${verdict.reason}`);
+      const za = Number.isFinite(e.grade.za) ? e.grade.za : 0;
+      const zb = Number.isFinite(e.grade.zb) ? e.grade.zb : 0;
+      const nodeA = net.nodes.find(n => n.id === e.a);
+      const nodeB = net.nodes.find(n => n.id === e.b);
+      const nodeZa = Number.isFinite(nodeA?.z) ? nodeA.z : 0;
+      const nodeZb = Number.isFinite(nodeB?.z) ? nodeB.z : 0;
+      if (Math.abs(za - nodeZa) > JUNCTION_Z_TOL || Math.abs(zb - nodeZb) > JUNCTION_Z_TOL) {
+        return fail(`edge ${e.id} grade endpoints do not agree with node heights`);
+      }
     }
   }
 
@@ -444,6 +472,9 @@ function normalise(data, version, seed, warnings) {
       stats: isObject(data.traffic?.stats) ? data.traffic.stats : { trips: 0, totalTripTime: 0, waiting: 0, cancelled: 0 },
       rngState: Number.isInteger(data.traffic?.rngState) ? data.traffic.rngState : undefined,
       nextCarId: Number.isInteger(data.traffic?.nextCarId) ? data.traffic.nextCarId : 1,
+      reservations: isObject(data.traffic?.reservations)
+        ? Object.fromEntries(Object.entries(data.traffic.reservations).filter(([cid, carId]) => typeof cid === 'string' && Number.isInteger(carId)))
+        : {},
       cars: (data.traffic?.cars ?? []).map(sanitizeCar).filter(
         car => car.route.steps.every(st => data.net.edges.some(e => e.id === st.edgeId))),
     },
@@ -549,8 +580,11 @@ export function hydrateWorld(data, hooks = {}) {
     traffic.cars.set(live.id, live);
   }
   setCarIdCounter(data.traffic.nextCarId);
+  for (const [cid, carId] of Object.entries(data.traffic.reservations ?? {})) {
+    if (traffic.cars.has(carId)) traffic.reservations.set(cid, carId);
+  }
 
-  const services = createCityServices({ terrain, net, traffic, eco, ids });
+  const services = createCityServices({ terrain, net, traffic, eco, ids, settings: data.settings });
   if (data.extensions?.services) services.restore(data.extensions.services);
   services.bindVehicles();
 

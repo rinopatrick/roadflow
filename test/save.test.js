@@ -588,3 +588,22 @@ test('terrain is rebuilt from the seed, not stored', () => {
   const restored = hydrateWorld(validateSnapshot(data).data);
   assert.equal(restored.terrain.seed, 4242, 'terrain rebuilt from the seed');
 });
+
+test('snapshot validation rejects malformed or physically inconsistent grades', () => {
+  const base = serializeWorld(liveCity());
+  const withGrade = (grade, mutateEdge = null) => {
+    const data = JSON.parse(JSON.stringify(base));
+    const edge = data.net.edges[0];
+    edge.grade = grade;
+    mutateEdge?.(edge);
+    return validateSnapshot(data);
+  };
+
+  assert.equal(withGrade({ kind: 'airborne', za: 0, zb: 0 }).ok, false, 'unknown grade kind rejected');
+  assert.equal(withGrade({ kind: 'bridge', za: Infinity, zb: Infinity }).ok, false, 'non-finite deck height rejected');
+  assert.equal(withGrade({ kind: 'bridge', za: 12, zb: 12 }).ok, false, 'deck must agree with endpoint node heights');
+  assert.equal(withGrade({ kind: 'ramp', za: 0, zb: 12 }, (edge) => {
+    edge.controls = [[0, 0], [10, 0]];
+    edge.pts = [[0, 0], [10, 0]];
+  }).ok, false, 'too-short ramp rejected');
+});

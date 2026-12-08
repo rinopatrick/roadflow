@@ -641,7 +641,7 @@ const HANDLERS = {
     // Ramp split points: 80wu-equiv from each deck end toward approaches.
     const wLen = segLen2(w0, dW);
     const eLen = segLen2(dE, e0);
-    const rW = lerp2(w0, dW, Math.min(rampNeed / wLen, 0.999));
+    const rW = lerp2(w0, dW, Math.min((wLen - rampNeed) / wLen, 0.999));
     const rE = lerp2(dE, e0, Math.min(rampNeed / eLen, 0.999));
     // Segments: ground approach, ramp up, deck, ramp down, ground approach.
     const segs = [

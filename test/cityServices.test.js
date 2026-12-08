@@ -96,3 +96,32 @@ describe('city services persistence', () => {
     assert.equal(live.services.logistics.shipments.size, services.logistics.shipments.size);
   });
 });
+
+describe('city services difficulty rules', () => {
+  it('hard demand consumes house timers faster than easy demand', () => {
+    const make = (difficulty) => {
+      const w = city();
+      const home = w.eco.place('house', -300, 35);
+      w.eco.place('shop', 300, 35);
+      home.tripTimer = 1;
+      const services = createCityServices({ ...w, settings: { difficulty } });
+      services.update(0.5);
+      return home.tripTimer;
+    };
+    assert.ok(make('hard') < make('easy'), 'hard demand rate must consume more timer per sim second');
+  });
+
+  it('service deadline comes from difficulty rules', () => {
+    const w = city();
+    const home = w.eco.place('house', -300, 35);
+    w.eco.place('shop', 300, 35);
+    const services = createCityServices({ ...w, settings: { difficulty: 'hard' } });
+    const j = services.demand.request({ kind: 'shopping', origin: home.id, now: 0 });
+    services.demand.dispatch = () => null;
+    services.update(1);
+    w.traffic.time = 241;
+    services.update(1);
+    assert.equal(services.demand.get(j.id).state, 'cancelled', 'hard deadline is 240s, not the normal 300s');
+    assert.equal(services.demand.get(j.id).cancellationReason, 'expired');
+  });
+});

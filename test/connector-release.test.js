@@ -38,3 +38,36 @@ describe('connector rear-clear release', () => {
     assert.equal(sawReservation, true, 'fixture must exercise a connector reservation');
   });
 });
+
+describe('connector reservation persistence', () => {
+  it('save/load restores the held connector and conflict reservations exactly', async () => {
+    const { serializeWorld, validateSnapshot, hydrateWorld } = await import('../src/worldSnapshot.js');
+    const { Terrain } = await import('../src/terrain.js');
+    const { Economy } = await import('../src/economy.js');
+    const { net, n, s } = fourWay();
+    const sim = new TrafficSim(net, { rng: makeRng(7) });
+    const car = sim.spawn(n.id, s.id);
+    assert.ok(car, 'fixture route spawns');
+    for (let tick = 0; tick < 60 * 60 && ![...sim.reservations.values()].includes(car.id); tick++) {
+      sim.update(1 / 60);
+    }
+    assert.ok([...sim.reservations.values()].includes(car.id), 'fixture reaches a held connector');
+
+    const terrain = new Terrain(7);
+    const eco = new Economy(net, terrain, 7);
+    const ids = createIdSource();
+    const world = {
+      terrain, net, traffic: sim, eco, ids,
+      camera: { x: 0, y: 0, zoom: 1 },
+      settings: { speed: 1, audio: true },
+    };
+    const validated = validateSnapshot(JSON.parse(JSON.stringify(serializeWorld(world))));
+    assert.equal(validated.ok, true, JSON.stringify(validated.errors));
+    const live = hydrateWorld(validated.data);
+    const restored = live.traffic.cars.get(car.id);
+    assert.equal(restored._heldConnector, car._heldConnector);
+    assert.equal(restored._heldConnectorStep, car._heldConnectorStep);
+    assert.deepEqual(restored._heldConflicts, car._heldConflicts);
+    assert.deepEqual([...live.traffic.reservations.entries()].sort(), [...sim.reservations.entries()].sort());
+  });
+});

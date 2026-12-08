@@ -31,3 +31,17 @@ test('the prose inventory tool exists and classifies enforceable candidates', ()
   assert.match(source, /mechanically-enforceable-candidate/);
   assert.match(source, /judgment-candidate/);
 });
+
+test('roadmap ledger does not mark unshipped or unproven tasks done', () => {
+  const status = JSON.parse(readFileSync('docs/roadmap/status.json', 'utf8'));
+  const byId = new Map(status.tasks.map(t => [t.id, t]));
+  const incomplete = [
+    'S05.2', 'S05.3', 'S05.4',
+    'S06.4', 'S06.5', 'S06.6',
+    'S07.1', 'S07.2', 'S07.3', 'S07.4', 'S07.5', 'S07.6', 'S07.7',
+    'S08.1', 'S08.2', 'S08.3', 'S08.4',
+  ];
+  for (const id of incomplete) {
+    assert.notEqual(byId.get(id)?.status, 'done', `${id} is documented as incomplete or unproven`);
+  }
+});

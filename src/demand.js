@@ -171,11 +171,11 @@ export class DemandManager {
   }
 
   /** Expire journeys older than the limit. Returns expired count. */
-  expire(now) {
+  expire(now, expireSeconds = DEMAND_LIMITS.expireSeconds) {
     let n = 0;
     for (const j of this.journeys.values()) {
       if ((j.state === 'pending' || j.state === 'active')
-        && now - j.createdAt > DEMAND_LIMITS.expireSeconds) {
+        && now - j.createdAt > expireSeconds) {
         this.cancel(j.id, 'expired');
         n++;
       }
