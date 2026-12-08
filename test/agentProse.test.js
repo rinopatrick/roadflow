@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
 test('known limitations names the unshipped S07 systems truthfully', () => {
   const text = readFileSync('KNOWN-LIMITATIONS.md', 'utf8');
@@ -43,5 +44,18 @@ test('roadmap ledger does not mark unshipped or unproven tasks done', () => {
   ];
   for (const id of incomplete) {
     assert.notEqual(byId.get(id)?.status, 'done', `${id} is documented as incomplete or unproven`);
+  }
+});
+
+test('prose inventory exposes claim-level blocks for enforcement triage', () => {
+  execFileSync(process.execPath, ['scripts/agent-prose-audit.mjs'], { stdio: 'pipe' });
+  const inventory = JSON.parse(readFileSync('artifacts/agent-prose-inventory.json', 'utf8'));
+  assert.ok(Array.isArray(inventory.entries), 'entries must be claim-level, not only per-file counts');
+  const mechanical = inventory.entries.filter(e => e.classification === 'mechanically-enforceable-candidate');
+  assert.ok(mechanical.length > 0, 'mechanical candidates must be individually inspectable');
+  for (const entry of mechanical.slice(0, 5)) {
+    assert.ok(entry.file, 'entry needs a file');
+    assert.ok(Number.isInteger(entry.line), 'entry needs a source line');
+    assert.ok(entry.excerpt.length > 0, 'entry needs reviewable text');
   }
 });

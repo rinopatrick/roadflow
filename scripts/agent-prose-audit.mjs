@@ -23,21 +23,57 @@ function classify(block) {
   return 'judgment-candidate';
 }
 
+function proseBlocks(text) {
+  const blocks = [];
+  let start = 1;
+  const lines = [];
+  const flush = () => {
+    const body = lines.join('\n').trim();
+    if (body) blocks.push({ line: start, text: body });
+    lines.length = 0;
+  };
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
+    if (!line.trim()) {
+      flush();
+      start = index + 2;
+      continue;
+    }
+    if (!lines.length) start = index + 1;
+    lines.push(line);
+  }
+  flush();
+  return blocks;
+}
+
 const inventory = [];
+const entries = [];
 for (const file of files) {
   const text = readFileSync(file, 'utf8');
-  const blocks = text.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
+  const blocks = proseBlocks(text);
   const counts = {};
-  for (const b of blocks) counts[classify(b)] = (counts[classify(b)] ?? 0) + 1;
+  for (const block of blocks) {
+    const classification = classify(block.text);
+    counts[classification] = (counts[classification] ?? 0) + 1;
+    entries.push({
+      file,
+      line: block.line,
+      classification,
+      excerpt: block.text.replace(/\s+/g, ' ').slice(0, 180),
+    });
+  }
   inventory.push({ file, bytes: statSync(file).size, blocks: blocks.length, counts });
 }
 mkdirSync('artifacts', { recursive: true });
 writeFileSync('artifacts/agent-prose-inventory.json', JSON.stringify({
   generatedAt: new Date().toISOString(),
   files: inventory,
-  totals: inventory.reduce((acc, f) => {
-    acc.bytes += f.bytes; acc.blocks += f.blocks;
-    for (const [k, v] of Object.entries(f.counts)) acc.counts[k] = (acc.counts[k] ?? 0) + v;
+  entries,
+  totals: inventory.reduce((acc, file) => {
+    acc.bytes += file.bytes;
+    acc.blocks += file.blocks;
+    for (const [kind, count] of Object.entries(file.counts)) {
+      acc.counts[kind] = (acc.counts[kind] ?? 0) + count;
+    }
     return acc;
   }, { bytes: 0, blocks: 0, counts: {} }),
 }, null, 2));
