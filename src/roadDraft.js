@@ -21,6 +21,7 @@
 import { splinePoints, polylineLengths, projectOnPolyline, dist } from './core.js';
 import { roadDimensions } from './roadProfiles.js';
 import { BUILDING_DEFS } from './economy.js';
+import { gradeHeightAt, JUNCTION_Z_TOL } from './grades.js';
 
 /** Arc length used when sampling the curve. Must match `addRoad`'s own value. */
 export const SPLINE_SEG_LEN = 12;
@@ -61,9 +62,10 @@ export function snapRadiusWu(px, zoom, capWu) {
  *
  * @returns {{nodeId:string, x:number, y:number, d:number}|null}
  */
-export function nearestNode(net, x, y, radiusWu) {
+export function nearestNode(net, x, y, radiusWu, z = null) {
   let best = null;
   for (const n of net.nodes.values()) {
+    if (Number.isFinite(z) && Math.abs((n.z ?? 0) - z) > JUNCTION_Z_TOL) continue;
     const d = dist(x, y, n.x, n.y);
     if (d > radiusWu) continue;
     if (!best || d < best.d || (d === best.d && n.id < best.nodeId)) {
@@ -80,12 +82,16 @@ export function nearestNode(net, x, y, radiusWu) {
  *
  * @returns {{edgeId:string, x:number, y:number, s:number, d:number}|null}
  */
-export function nearestEdgePoint(net, x, y, radiusWu) {
+export function nearestEdgePoint(net, x, y, radiusWu, z = null) {
   let best = null;
   for (const e of net.edges.values()) {
     if (!Array.isArray(e.pts) || e.pts.length < 2) continue;
     const { s, d } = projectOnPolyline(e.pts, e.cum, x, y);
     if (d > radiusWu) continue;
+    if (Number.isFinite(z)) {
+      const t = e.total > 0 ? s / e.total : 0;
+      if (Math.abs(gradeHeightAt(e.grade, t) - z) > JUNCTION_Z_TOL) continue;
+    }
     if (!best || d < best.d || (d === best.d && e.id < best.edgeId)) {
       const p = pointAtArcLocal(e.pts, e.cum, s);
       best = { edgeId: e.id, x: p[0], y: p[1], s, d };
@@ -129,6 +135,7 @@ function pointAtArcLocal(pts, cum, s) {
 export function snapPoint(world, raw, opts = {}) {
   const {
     zoom = 1, snap = true, angleSnap = false, locked = null, previous = null,
+    z = 0,
   } = opts;
 
   if (!snap) return { x: raw[0], y: raw[1], target: null };
@@ -139,11 +146,11 @@ export function snapPoint(world, raw, opts = {}) {
   }
 
   // 2. A node.
-  const node = nearestNode(world.net, raw[0], raw[1], snapRadiusWu(SNAP.nodePx, zoom, SNAP.nodeCapWu));
+  const node = nearestNode(world.net, raw[0], raw[1], snapRadiusWu(SNAP.nodePx, zoom, SNAP.nodeCapWu), z);
   if (node) return { x: node.x, y: node.y, target: { kind: 'node', id: node.nodeId } };
 
   // 3. A point on an edge.
-  const edge = nearestEdgePoint(world.net, raw[0], raw[1], snapRadiusWu(SNAP.edgePx, zoom, SNAP.edgeCapWu));
+  const edge = nearestEdgePoint(world.net, raw[0], raw[1], snapRadiusWu(SNAP.edgePx, zoom, SNAP.edgeCapWu), z);
   if (edge) return { x: edge.x, y: edge.y, target: { kind: 'edge', id: edge.edgeId } };
 
   // 4. Angle snapping relative to the previous point.
@@ -263,6 +270,7 @@ export function evaluateRoadDraft(world, draft = {}) {
   const {
     points = [], cls = 'street', mode = DRAFT_MODE.CURVE,
     snap = true, angleSnap = false, locked = null, zoom = 1,
+    z = 0,
   } = draft;
 
   const empty = {

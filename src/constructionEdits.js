@@ -20,6 +20,7 @@ import { normaliseProfile, profileFor, roadDimensions } from './roadProfiles.js'
 import { validateGrade, rampMinLength, GRADE_LEVELS, RAMP_MAX_SLOPE } from './grades.js';
 import { evaluateBuildingPlacement, PLACEMENT_REASON } from './access.js';
 import { BUILDING_DEFS } from './economy.js';
+import { pickEdgeAt, pickLevelAt } from './picking.js';
 
 /** Roundabout radius bounds, in world units. */
 export const ROUNDABOUT_RADIUS = { min: 24, max: 100, default: 32 };
@@ -351,6 +352,7 @@ export function demolitionPreview(world, x, y, tol = {}) {
   const buildingRadius = tol.buildingRadius ?? 0.8;
   const nodeRadius = tol.nodeRadius ?? 16;
   const edgeRadius = tol.edgeRadius ?? 10;
+  const z = tol.z ?? 0;
 
   // A building first: it is what the player most likely clicked.
   for (const b of eco.buildings.values()) {
@@ -379,6 +381,7 @@ export function demolitionPreview(world, x, y, tol = {}) {
   let node = null;
   let bestD = Infinity;
   for (const n of net.nodes.values()) {
+    if (pickLevelAt(n.z ?? 0) !== z) continue;
     const d = dist(x, y, n.x, n.y);
     if (d < nodeRadius && d < bestD) { bestD = d; node = n; }
   }
@@ -423,17 +426,8 @@ export function demolitionPreview(world, x, y, tol = {}) {
     };
   }
 
-  // Then an edge.
-  let best = null;
-  let bd = edgeRadius;
-  for (const e of net.edges.values()) {
-    if (!Array.isArray(e.pts) || e.pts.length < 2) continue;
-    let nearest = Infinity;
-    for (let i = 1; i < e.pts.length; i++) {
-      nearest = Math.min(nearest, segDist(x, y, e.pts[i - 1], e.pts[i]));
-    }
-    if (nearest < bd) { bd = nearest; best = e; }
-  }
+  // Then an edge on the same elevation layer the click is editing.
+  const best = pickEdgeAt(net, x, y, { z, radius: edgeRadius })?.edge ?? null;
   if (best) {
     if (best.ring) {
       const ringEdges = [...net.edges.values()].filter(e => e.ring);

@@ -84,3 +84,36 @@ describe('render grade buckets', () => {
     assert.equal(renderGradeBucket({ grade: { kind: 'ground', za: 0, zb: 0 } }), 'ground');
   });
 });
+
+describe('grade-aware render order', () => {
+  it('classifies a vehicle by its local height and direction of travel', async () => {
+    const { carRenderLayer } = await import('../src/render.js');
+    const ramp = edge('ramp', [[0, 0], [100, 0]], { kind: 'ramp', za: 0, zb: 12 });
+    const net = netWith(ramp);
+    const forward = { s: 25, currentStep: () => ({ edgeId: 'ramp', dir: 1 }) };
+    const reverse = { s: 25, currentStep: () => ({ edgeId: 'ramp', dir: -1 }) };
+    assert.equal(carRenderLayer(forward, net), 'ground', 'forward at arc 25 is still low');
+    assert.equal(carRenderLayer(reverse, net), 'elevated', 'reverse travel at s25 is physically at arc 75');
+  });
+
+  it('draws a visible selection outline for a selected edge', async () => {
+    const { Renderer } = await import('../src/render.js');
+    const calls = [];
+    const ctx = {
+      beginPath: () => calls.push(['begin']),
+      moveTo: (...a) => calls.push(['move', ...a]),
+      lineTo: (...a) => calls.push(['line', ...a]),
+      stroke: () => calls.push(['stroke']),
+      arc: () => calls.push(['arc']),
+      setLineDash: () => {},
+    };
+    const fake = {
+      worldToScreen: (x, y) => [x, y],
+      _pathPolyline: Renderer.prototype._pathPolyline,
+    };
+    const selectedEdge = edge('hidden-road', [[0, 0], [100, 0]], { kind: 'ground', za: 0, zb: 0 });
+    Renderer.prototype._drawSelection.call(fake, ctx, { kind: 'edge', id: 'hidden-road' }, 1, netWith(selectedEdge), { buildings: new Map() });
+    assert.ok(calls.some(c => c[0] === 'stroke'), 'the selected road must be visibly outlined');
+    assert.ok(calls.some(c => c[0] === 'line'), 'the outline follows the road polyline rather than only a node circle');
+  });
+});

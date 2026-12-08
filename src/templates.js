@@ -19,6 +19,7 @@
 // Everything here is pure: transform, validate and serialise without touching a
 // world. Only `templateCommand` produces something the command dispatcher acts on.
 import { dist } from './core.js';
+import { normaliseProfile } from './roadProfiles.js';
 import { serializeWorld } from './worldSnapshot.js';
 
 /** Schema identifier and version. A future version must migrate, not guess. */
@@ -44,7 +45,7 @@ const TEMPLATE_FIELDS = new Set([
 
 /** Fields a segment may carry. S05.4: grade/oneway extend segments to carry
  * interchange geometry — still data, validated against closed enums. */
-const SEGMENT_FIELDS = new Set(['from', 'to', 'cls', 'grade', 'oneway']);
+const SEGMENT_FIELDS = new Set(['from', 'to', 'cls', 'grade', 'oneway', 'profile']);
 const GRADE_KINDS = new Set(['ground', 'bridge', 'ramp', 'tunnel']);
 
 /** Fields a roundabout may carry. */
@@ -144,6 +145,21 @@ export function validateTemplate(raw) {
         return fail(`segment ${i + 1} grade za/zb must be finite`);
       }
       seg.grade = { kind: g.kind, za: g.za, zb: g.zb };
+    }
+    if (s.profile !== undefined) {
+      if (s.profile === null || typeof s.profile !== 'object' || Array.isArray(s.profile)) {
+        return fail(`segment ${i + 1} profile must be an object`);
+      }
+      for (const key of Object.keys(s.profile)) {
+        if (!['forward', 'backward', 'laneWidth', 'medianWidth', 'shoulderWidth', 'speed', 'access'].includes(key)) {
+          return fail(`segment ${i + 1} profile has unknown field: ${key}`);
+        }
+      }
+      try {
+        seg.profile = normaliseProfile(s.profile);
+      } catch (err) {
+        return fail(`segment ${i + 1} profile is invalid: ${err.message}`);
+      }
     }
     segments.push(seg);
   }
@@ -428,6 +444,7 @@ export function templateCommand(placedTemplate, { cls } = {}) {
       cls: cls ?? s.cls,
       ...(s.oneway !== undefined ? { oneway: s.oneway } : {}),
       ...(s.grade ? { grade: s.grade } : {}),
+      ...(s.profile ? { profile: s.profile } : {}),
     })),
     roundabouts: placedTemplate.roundabouts ?? [],
   };
@@ -505,6 +522,9 @@ export function exportTemplate(world, edgeIds, name) {
     to: [+(e.pts[e.pts.length - 1][0] - cx).toFixed(3),
       +(e.pts[e.pts.length - 1][1] - cy).toFixed(3)],
     cls: e.cls,
+    ...(e.oneway ? { oneway: true } : {}),
+    ...(e.grade ? { grade: { kind: e.grade.kind ?? 'ground', za: e.grade.za ?? 0, zb: e.grade.zb ?? 0 } } : {}),
+    ...(e.profile ? { profile: { ...e.profile } } : {}),
   }));
 
   // Roundabouts inside the selection, expressed relative to the same origin.

@@ -597,7 +597,7 @@ const HANDLERS = {
       }
       // S05.4: oneway rides in edgeOpts (4th arg), grade in gradeOpts (5th).
       const res = world.net.addRoad(pts, cls, { pts },
-        s.oneway ? { oneway: true } : {},
+        { ...(s.oneway ? { oneway: true } : {}), ...(s.profile ? { profile: s.profile } : {}) },
         s.grade ? { grade: s.grade } : {});
       if (!res.edgeIds.length && !/already runs along/.test(res.reason ?? '')) {
         return fail(`template segment ${i + 1} could not be built: `

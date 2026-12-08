@@ -616,3 +616,18 @@ test('a template with a roundabout marker actually builds a ring', () => {
   const ringNodes = [...r.world.net.nodes.values()].filter(n => n.isRing);
   assert.ok(ringNodes.length >= 3, 'and ring nodes');
 });
+
+test('export preserves grade, one-way and lane-profile metadata', () => {
+  const w = world();
+  w.net.addRoad([[0, 0], [400, 0]], 'street', {}, { oneway: true, profile: { forward: 2, backward: 0 } }, { grade: { kind: 'bridge', za: 12, zb: 12 } });
+  const ids = [...w.net.edges.keys()];
+  const exported = exportTemplate(w, ids, 'graded ramp');
+  assert.equal(exported.ok, true, exported.reason);
+  assert.equal(exported.template.segments[0].oneway, true);
+  assert.equal(exported.template.segments[0].grade.kind, 'bridge');
+  assert.equal(exported.template.segments[0].profile.forward, 2);
+
+  const imported = parseTemplate(serializeTemplate(exported.template));
+  assert.equal(imported.ok, true, imported.reason);
+  assert.equal(imported.template.segments[0].profile.forward, 2, 'profile survives import');
+});

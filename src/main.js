@@ -1103,7 +1103,7 @@ function boot() {
     redo,
     runCommand,
     grid: { evaluateGridDraft },
-    demolitionPreview: (x, y) => demolitionPreview(getWorld(), x, y),
+    demolitionPreview: (x, y) => demolitionPreview(getWorld(), x, y, { z: ui.pickZ }),
     templates: {
       list: () => templateList(),
       angle: () => templateAngleDeg(),

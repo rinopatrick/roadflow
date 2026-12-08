@@ -471,3 +471,18 @@ test('clicking a roundabout NODE also reports the whole ring', () => {
   assert.equal(p.edgeIds.length, allRing,
     `a ring-node click must list all ${allRing} ring edges, listed ${p.edgeIds.length}`);
 });
+
+test('demolition preview follows the explicit elevation being edited', () => {
+  const w = world();
+  w.net.addRoad([[0, 0], [600, 0]], 'street');
+  const edge = mainEdge(w);
+  edge.grade = { kind: 'bridge', za: 12, zb: 12 };
+  for (const id of [edge.a, edge.b]) w.net.nodes.get(id).z = 12;
+
+  const ground = demolitionPreview(w, 300, 0, { z: 0 });
+  assert.equal(ground.kind, 'none', 'a ground bulldoze must not threaten the deck overhead');
+
+  const deck = demolitionPreview(w, 300, 0, { z: 12 });
+  assert.equal(deck.kind, 'edge');
+  assert.deepEqual(deck.edgeIds, [edge.id]);
+});

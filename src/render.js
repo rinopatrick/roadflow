@@ -10,6 +10,7 @@ import { UI_TOKENS, alpha } from './uiTokens.js';
 import { trafficOverlay, ACCESS_STATE } from './layers.js';
 import { ENV_LIMITS } from './environment.js';
 import { laneMarkings, trimPolyline, trimPolylineEnds, offsetPolyline } from './render/markings.js';
+import { gradeHeightAt } from './grades.js';
 import { worldToCss, worldToDevice, cssToWorld, zoomAtPointer } from './camera.js';
 import {
   tileWu, tileDetail, tilePx, visibleTiles, rasterizeTile,
@@ -27,6 +28,19 @@ export function renderGradeBucket(edge) {
   if (kind === 'tunnel') return 'underground';
   if (kind === 'ground') return 'ground';
   return 'elevated';
+}
+
+/** The render layer a vehicle occupies at its exact arc position. */
+export function carRenderLayer(car, net) {
+  const step = car?.currentStep?.();
+  const edge = step ? net?.edges?.get?.(step.edgeId) : null;
+  if (!edge) return 'ground';
+  const grade = edge.grade ?? { kind: 'ground', za: 0, zb: 0 };
+  const geometricS = step.dir === -1 ? edge.total - car.s : car.s;
+  const t = edge.total > 0 ? geometricS / edge.total : 0;
+  const z = gradeHeightAt(grade, t);
+  if ((grade.kind ?? 'ground') === 'tunnel' || z <= -6) return 'underground';
+  return z >= 6 ? 'elevated' : 'ground';
 }
 
 const UI_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -303,12 +317,22 @@ export class Renderer {
     for (const edge of ground) this._drawEdgeFill(ctx, edge, zoom);
     this._drawJunctionFill(ctx, net, zoom);
     for (const edge of ground) this._drawEdgeMarkings(ctx, edge, net, zoom);
+    // Lower traffic belongs below a deck: a ground car must never paint over
+    // the bridge it is passing under.
+    if (traffic) {
+      for (const car of traffic.cars.values()) {
+        if (carRenderLayer(car, net) === 'ground') this._drawCar(ctx, car, zoom);
+      }
+    }
     // Bridge shadows fall on the ground pass before any deck draws.
     for (const edge of elevated) deckShadow(edge);
     for (const edge of elevated) this._drawEdgeCasing(ctx, edge, zoom);
     for (const edge of elevated) this._drawEdgeFill(ctx, edge, zoom);
-    for (const edge of elevated) {
-      if (!this._underDeck(edge, net)) this._drawEdgeMarkings(ctx, edge, net, zoom);
+    for (const edge of elevated) this._drawEdgeMarkings(ctx, edge, net, zoom);
+    if (traffic) {
+      for (const car of traffic.cars.values()) {
+        if (carRenderLayer(car, net) === 'elevated') this._drawCar(ctx, car, zoom, { elevated: true });
+      }
     }
 
     // roundabout islands (grass center inside each ring)
@@ -330,12 +354,9 @@ export class Renderer {
       || (state.selected?.kind === 'edge' && net.edges.get(state.selected.id)?.grade?.kind === 'tunnel');
     if (traffic) {
       for (const car of traffic.cars.values()) {
-        const st = car.currentStep?.();
-        const edge = st ? net.edges.get(st.edgeId) : null;
-        const kind = edge?.grade?.kind ?? 'ground';
-        if (kind === 'ground') this._drawCar(ctx, car, zoom);
-        else if (kind !== 'tunnel') this._drawCar(ctx, car, zoom, { elevated: true });
-        else if (showTunnel) this._drawCar(ctx, car, zoom, { ghost: true });
+        if (carRenderLayer(car, net) === 'underground' && showTunnel) {
+          this._drawCar(ctx, car, zoom, { ghost: true });
+        }
       }
     }
     // S05.3 portal markers + muted dashed bore alignment.
@@ -1254,6 +1275,20 @@ export class Renderer {
       const b = eco.buildings.get(sel.id);
       if (!b) return;
       x = b.x; y = b.y; s = BUILDING_DEFS[b.type].size + 14;
+    } else if (sel.kind === 'edge') {
+      const edge = net.edges.get(sel.id);
+      if (!edge?.pts || edge.pts.length < 2) return;
+      // Drawn above every road pass, this dashed casing reveals even a lower
+      // road hidden beneath a deck instead of pretending the click selected nothing.
+      this._pathPolyline(ctx, edge.pts, zoom);
+      ctx.lineWidth = Math.max(roadDimensions(edge).width * zoom, 3.2) + Math.max(5 * zoom, 2);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#4fc08d';
+      ctx.setLineDash([8 * zoom, 5 * zoom]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      return;
     } else return;
     const [sx, sy] = this.worldToScreen(x, y);
     ctx.beginPath();

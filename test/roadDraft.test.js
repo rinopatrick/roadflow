@@ -370,3 +370,19 @@ test('control arc positions follow the projection for ordered geometry', () => {
   const arcs = controlArcByProjection(controls, pts, cum);
   assert.deepEqual(arcs, [0, 100, 200], 'ordered geometry projects exactly');
 });
+
+test('ground drafting does not snap to bridge decks or ramp interiors at other heights', () => {
+  const w = world();
+  w.net.addRoad([[0, 0], [400, 0]], 'street');
+  const edge = [...w.net.edges.values()][0];
+  edge.grade = { kind: 'bridge', za: 12, zb: 12 };
+  for (const id of [edge.a, edge.b]) w.net.nodes.get(id).z = 12;
+
+  const ground = snapPoint(w, [200, 4], { zoom: 1, z: 0 });
+  assert.equal(ground.target, null, 'a flat road draft must not attach to the deck overhead');
+  assert.equal(ground.y, 4, 'the raw point survives when only another level is near');
+
+  const deck = snapPoint(w, [200, 4], { zoom: 1, z: 12 });
+  assert.equal(deck.target?.kind, 'edge', 'the same point remains snappable when the deck level is explicit');
+  assert.equal(deck.target?.id, edge.id);
+});
