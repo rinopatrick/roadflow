@@ -38,6 +38,18 @@ describe('S07.1 scenarios engine', () => {
     assert.equal(r2.applied, false, 'replay does not duplicate');
   });
 
+
+  it('a refused event interpretation is not committed to the ledger', () => {
+    const ledger = new Set();
+    const event = { at: 60, kind: 'demand-surge', payload: { count: 2 } };
+    const refused = applyEvent(event, { time: 60 }, ledger, () => ({ ok: false, reason: 'no demand target' }));
+    assert.equal(refused.applied, false);
+    assert.equal(ledger.size, 0, 'a failed effect must remain retryable');
+    const accepted = applyEvent(event, { time: 60 }, ledger, () => ({ ok: true }));
+    assert.equal(accepted.applied, true);
+    assert.equal(ledger.size, 1, 'only the successful effect commits');
+  });
+
   it('unknown event kinds are rejected, not executed', () => {
     assert.throws(() => applyEvent({ at: 1, kind: 'rm -rf', payload: {} }, {}, new Set()), /kind/);
   });

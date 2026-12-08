@@ -59,3 +59,16 @@ describe('two-riverbanks fixture coherence', () => {
       'the river crossing must still be missing before the player builds a bridge');
   });
 });
+
+describe('scenario event execution', () => {
+  it('demand-surge events inject executable demand instead of decorative metadata', async () => {
+    const { congestedT } = await import('../src/content/scenarios.js');
+    const result = runScenarioReference(congestedT(), { commands: [], seconds: 150 });
+    assert.equal(result.unsupportedEvents.length, 0, result.unsupportedEvents.join('; '));
+    assert.equal(result.appliedEvents.length, 1, 'the timed surge must execute once');
+    assert.ok(result.appliedEvents[0].outcome.admitted >= 1, 'the surge itself must admit demand');
+    const journeys = result.world.services.demand.stats();
+    const total = journeys.pending + journeys.active + journeys.completed + journeys.cancelled;
+    assert.ok(total >= 6, `surge must create measurable demand, got ${total}`);
+  });
+});

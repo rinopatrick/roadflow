@@ -53,16 +53,30 @@ export function checkObjective(objective, state) {
   return { ok: true, value };
 }
 
-/** Applies one event if due and not already in the ledger. Pure except ledger. */
-export function applyEvent(event, simState, ledger) {
+/**
+ * Applies one event if due and not already in the ledger. Pure except ledger.
+ * The optional interpreter executes the effect BEFORE the ledger commits, so a
+ * refused effect remains retryable instead of being silently swallowed forever.
+ */
+export function applyEvent(event, simState, ledger, interpret = () => ({ ok: true })) {
   const { at, kind, payload = {} } = event ?? {};
   if (!Number.isFinite(at)) fail('event needs a finite at time');
   if (!ALLOWED_EVENT_KINDS.includes(kind)) fail(`unknown event kind: ${kind}`);
   const key = `${at}:${kind}:${JSON.stringify(payload)}`;
   if (ledger.has(key)) return { applied: false, key };
   if ((simState.time ?? 0) < at) return { applied: false, key, reason: 'not due' };
+  const effect = { kind, payload };
+  let outcome;
+  try {
+    outcome = interpret(effect);
+  } catch (err) {
+    return { applied: false, key, effect, reason: err.message };
+  }
+  if (outcome === false || outcome?.ok === false) {
+    return { applied: false, key, effect, reason: outcome?.reason ?? 'effect refused' };
+  }
   ledger.add(key);
-  return { applied: true, key, effect: { kind, payload } };
+  return { applied: true, key, effect, outcome };
 }
 
 /** Cosmetic completion rewards, granted once per scenario id. */
@@ -154,19 +168,50 @@ export function runScenarioReference(scenario, {
   }
   const allCommandsOk = commandResults.length === commands.length && commandResults.every(r => r.ok);
 
-  if ((scenario.events ?? []).some(e => e.kind !== 'notice')) {
+  const executableKinds = new Set(['notice', 'demand-surge']);
+  const unsupportedEvents = (scenario.events ?? [])
+    .filter(e => !executableKinds.has(e.kind))
+    .map(e => `${e.kind} at ${e.at}`);
+  if (unsupportedEvents.length) {
     return {
-      world, commandResults, allCommandsOk: false,
+      world, commandResults, allCommandsOk: false, appliedEvents: [], unsupportedEvents,
       objectives: scenario.objectives.map(() => ({ ok: false, reason: 'scenario event kind has no executable interpreter yet' })),
       state: measureScenarioState(world),
     };
   }
+
+  const eventLedger = new Set();
+  const appliedEvents = [];
+  let surgeCursor = 0;
+  const interpretEvent = (effect) => {
+    if (effect.kind === 'notice') return { ok: true };
+    if (effect.kind !== 'demand-surge') return { ok: false, reason: `unsupported event kind: ${effect.kind}` };
+    const count = effect.payload.count ?? 1;
+    if (!Number.isInteger(count) || count <= 0) return { ok: false, reason: 'demand-surge count must be a positive integer' };
+    const homes = [...world.eco.buildings.values()].filter(b => b.type === 'house');
+    if (!homes.length) return { ok: false, reason: 'demand-surge has no house origin' };
+    let admitted = 0;
+    for (let i = 0; i < count; i++) {
+      const origin = effect.payload.origin ?? homes[(surgeCursor + i) % homes.length].id;
+      const kind = world.eco.rng() < 0.45 ? 'shopping' : 'work';
+      const journey = world.services.demand.request({
+        kind, origin, now: world.traffic.time,
+      });
+      if (journey) admitted++;
+    }
+    surgeCursor += count;
+    return admitted > 0 ? { ok: true, admitted } : { ok: false, reason: 'no surge demand could be admitted' };
+  };
 
   const since = scenario.objectives.map(() => null);
   const steps = Math.max(0, Math.ceil(seconds / step));
   for (let i = 0; i < steps; i++) {
     world.traffic.update(step);
     world.services.update(step);
+    for (const event of scenario.events ?? []) {
+      const applied = applyEvent(event, { time: world.traffic.time }, eventLedger, interpretEvent);
+      if (applied.applied) appliedEvents.push({ key: applied.key, kind: event.kind, effect: applied.effect, outcome: applied.outcome });
+    }
     if (world.eco.pendingReturnCount > 0) {
       world.eco.processReturns(step, (from, to) => world.traffic.spawn(from, to));
     }
@@ -183,5 +228,5 @@ export function runScenarioReference(scenario, {
     ...state,
     since: since[k] ?? state.time,
   }));
-  return { world, commandResults, allCommandsOk, objectives, state };
+  return { world, commandResults, allCommandsOk, objectives, state, appliedEvents, unsupportedEvents };
 }
