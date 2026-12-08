@@ -182,7 +182,7 @@ export function busLine() {
   road(world, [[-400, 0], [400, 0]], 'avenue');
   world.eco.place('house', -250, 50);
   world.eco.place('house', 250, 50);
-  world.eco.place('factory', 0, -120);
+  world.eco.place('factory', 0, -100);
   return {
     id: 'bus-line', version: SCENARIO_VERSION, title: 'Bus Line',
     seed: 88, initialSnapshot: snap(world), restrictions: {},

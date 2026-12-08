@@ -72,3 +72,30 @@ describe('scenario event execution', () => {
     assert.ok(total >= 6, `surge must create measurable demand, got ${total}`);
   });
 });
+
+describe('bus-line fixture coherence', () => {
+  it('contains the factory its corridor premise states', async () => {
+    const { busLine } = await import('../src/content/scenarios.js');
+    const { validateSnapshot, hydrateWorld } = await import('../src/worldSnapshot.js');
+    const scenario = busLine();
+    const valid = validateSnapshot(scenario.initialSnapshot);
+    assert.equal(valid.ok, true, JSON.stringify(valid.errors));
+    const world = hydrateWorld(valid.data);
+    assert.ok([...world.eco.buildings.values()].some(b => b.type === 'factory'),
+      'the workplace stated by the fixture must actually be placed');
+  });
+});
+
+describe('signal-corridor fixture coherence', () => {
+  it('contains the shop and factory its corridor premise states', async () => {
+    const { signalCorridor } = await import('../src/content/scenarios.js');
+    const { validateSnapshot, hydrateWorld } = await import('../src/worldSnapshot.js');
+    const scenario = signalCorridor();
+    const valid = validateSnapshot(scenario.initialSnapshot);
+    assert.equal(valid.ok, true, JSON.stringify(valid.errors));
+    const world = hydrateWorld(valid.data);
+    const types = [...world.eco.buildings.values()].map(b => b.type);
+    assert.ok(types.includes('shop'), 'the stated shop must actually be placed');
+    assert.ok(types.includes('factory'), 'the stated factory must actually be placed');
+  });
+});
