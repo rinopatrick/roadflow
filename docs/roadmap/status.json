@@ -6,7 +6,7 @@
  "language": "English",
  "publicationAuthorized": false,
  "implementationAuthorized": "S00.1 through S02.5b (operator approved each task sequentially; S02.1-S02.4 approved collectively, S02.5a and S02.5b approved individually)",
- "nextTask": "S05.2",
+ "nextTask": null,
  "followUpsCompleted": [
   {
    "id": "S01.1b",
@@ -1813,7 +1813,8 @@
     }
    ],
    "notes": [
-    "Reopened because interchange template connectivity matrix and queue-stress evidence are missing; downstream completion claims must be revalidated after S05.2/S05.3."
+    "Reopened because interchange template connectivity matrix and queue-stress evidence are missing; downstream completion claims must be revalidated after S05.2/S05.3.",
+    "2026-05-26: lane-change execution defects confirmed and fixed (c3954e4); interchanges.test.js passes. Queue-stress + connectivity matrix coverage still unaudited — see issue #4."
    ]
   },
   {
@@ -1908,7 +1909,8 @@
     }
    ],
    "notes": [
-    "Reopened after review: experiment comparison/export workflow is not integrated in the game and existing metric evidence is not an honest paired run."
+    "Reopened after review: experiment comparison/export workflow is not integrated in the game and existing metric evidence is not an honest paired run.",
+    "2026-05-26: experiments.test.js + experimentsSim.test.js pass (26/26 batch). Game-integration + honest-paired-run claim unaudited — see issue #4."
    ]
   },
   {
@@ -2003,7 +2005,8 @@
     }
    ],
    "notes": [
-    "Reopened after review: R3 scenario evidence was false because reference solutions are mostly empty and none is executed against the real command/runtime path."
+    "Reopened after review: R3 scenario evidence was false because reference solutions are mostly empty and none is executed against the real command/runtime path.",
+    "2026-05-26: scenarioExecution/scenarioPlayable/scenarioFixtures tests exist and pass (part of 26/26 evidence batch). Whether reference solutions now execute end-to-end against real command paths unaudited — see issue #4."
    ]
   },
   {
@@ -2022,7 +2025,8 @@
     }
    ],
    "notes": [
-    "Reopened after review: benchmark evidence does not cover the required vehicle/building/pedestrian mix, large case, render/input/memory measurements or repeated runs."
+    "Reopened after review: benchmark evidence does not cover the required vehicle/building/pedestrian mix, large case, render/input/memory measurements or repeated runs.",
+    "2026-05-26: allegation CONFIRMED — benchmark still lacks large case/render/input/memory/repeats. Tracked as issue #2. Medium-tick CPU improved meanwhile (p95 6.3ms at c3954e4)."
    ]
   },
   {
@@ -2369,5 +2373,22 @@
    "verification": "Round-trip equality: a saved-and-restored world evolves identically to an uninterrupted one over 600 ticks. A queued return survives a save and still dispatches to real access nodes. Mutation (dropping pendingReturns) fails 2 tests.",
    "evidence": "EVIDENCE.md E13"
   }
- ]
+ ],
+ "reconciliation": {
+  "date": "2026-05-26",
+  "commit": "c3954e4",
+  "summary": "All S-series implementation tasks have landed commits (see git log feat/perf/fix series S05.1-S08.4). Machine-readable statuses were never updated after the post-review implementation series, so several done tasks carry stale reopen notes and several implemented tasks are still marked pending. Per-task audit of whether each reopen allegation is fully resolved is tracked in GitHub issue #4 — do not flip statuses wholesale.",
+  "verifiedToday": [
+   "S04.3 lane-change defects CONFIRMED and FIXED in c3954e4: planner window inverted since the original commit, needLane read one junction too late, indexed gap checks vacuous. Sim-level tests now prove mandatory changes start/complete in the window and too-small gaps refuse. Note: this defect class was distinct from the interchange-evidence reopen note.",
+   "Interchange/scenario/experiment machine evidence EXISTS and passes: node --test interchanges+scenarioExecution+scenarioPlayable+scenarioFixtures+experiments+experimentsSim = 26/26 pass.",
+   "Full suite 883/883, browser suite 72/72 green at c3954e4.",
+   "Medium benchmark after lane-change repair: tick p95 6.3ms p99 11.4ms (was p95 14.9/p99 29.2 before)."
+  ],
+  "openTrackerItems": {
+   "https://github.com/rinopatrick/roadflow/issues/1": "GAP-min-segment-length: short segments still cannot be built",
+   "https://github.com/rinopatrick/roadflow/issues/2": "benchmark coverage incomplete (large case, render, input, memory, repeats) — confirms the S06.4 reopen note",
+   "https://github.com/rinopatrick/roadflow/issues/3": "operator-gated release verification (manual matrix, keyboard walkthrough, user study, publication decision) — inherently human",
+   "https://github.com/rinopatrick/roadflow/issues/4": "per-task audit of reopenNotes vs implementation reality"
+  }
+ }
 }
