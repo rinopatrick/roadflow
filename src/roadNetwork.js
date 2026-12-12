@@ -215,7 +215,11 @@ export class RoadNetwork {
       : controlArcPositions(n, segIdx, cum, pts);
 
     // 2. Decide where to segment.
-    const closed = span < NODE_SNAP;
+    // A loop needs at least a corner: a 2-point path is a straight line and
+    // can never close, however short it is. Treating one as closed pinned
+    // its far end back onto its start node and made every short connector
+    // collapse (GAP-min-segment-length).
+    const closed = n > 2 && span < NODE_SNAP;
 
     // Every clicked control point is a station, so the drawn shape becomes a
     // chain of drivable edges with a bend node at each corner.
@@ -247,6 +251,28 @@ export class RoadNetwork {
         node: null,
       };
     });
+
+    // GAP-min-segment-length: when both ends of a segment snap to the SAME
+    // existing node the segment collapses and short connectors can never
+    // build. The end nearer the node is the intended connection and keeps
+    // the snap; the farther end re-resolves — onto the interior of a nearby
+    // edge when one is in range (slip lanes), or onto a fresh node at its
+    // drawn position (road continuation). An end within MIN_EDGE_LENGTH of
+    // the shared node stays degenerate. The closing segment of a loop is
+    // exempt: landing on the first node is the whole point of a loop.
+    for (let j = 0; j < stations.length - 1; j++) {
+      if (closed && j + 1 === stations.length - 1) continue;
+      const sA = stations[j], sB = stations[j + 1];
+      if (sA.snap?.kind !== 'node' || sB.snap?.kind !== 'node') continue;
+      if (sA.snap.id !== sB.snap.id) continue;
+      const shared = this.nodes.get(sA.snap.id);
+      if (!shared) continue;
+      const dA = dist(sA.at[0], sA.at[1], shared.x, shared.y);
+      const dB = dist(sB.at[0], sB.at[1], shared.x, shared.y);
+      const victim = dA > dB ? sA : sB;
+      if (Math.max(dA, dB) < MIN_EDGE_LENGTH) continue;
+      victim.snap = this._snapPointExcludingNode(victim.at[0], victim.at[1], shared.id, victim === sA ? stationZ(j) : stationZ(j + 1));
+    }
 
     // 3. Create nodes and edges between consecutive stations.
     const lastIndex = stations.length - 1;
@@ -314,8 +340,23 @@ export class RoadNetwork {
       if (existing) { station.node = existing; return existing; }
     }
     if (station.snap && station.snap.kind === 'edgeSplit') {
+      // A split is destructive (the original edge is removed), so a failed
+      // construction must be able to restore it — record the undo data.
+      const orig = this.edges.get(station.snap.edgeId);
+      const nodesBefore = new Set(this.nodes.keys());
       const split = this.splitEdge(station.snap.edgeId, station.snap.s);
-      if (split) { station.node = split; return split; }
+      if (split) {
+        if (orig && !this.edges.has(orig.id)) {
+          created.splits ??= [];
+          created.splits.push({
+            orig, nodeId: split.id,
+            nodeWasNew: !nodesBefore.has(split.id),
+            childIds: [...this.nodes.get(split.id).edges],
+          });
+        }
+        station.node = split;
+        return split;
+      }
     }
 
     const node = this._makeNode(station.at[0], station.at[1], 'plain');
@@ -327,6 +368,20 @@ export class RoadNetwork {
   /** Undoes the nodes/edges a failed construction created, and restores `version`. */
   _rollback(created, versionBefore) {
     for (const eid of [...created.edgeIds]) this.removeEdge(eid, true);
+    // Splits are destructive: restore each original edge and drop the split
+    // fragments, newest first, or a refused connector would still mutate the
+    // graph it failed to build on.
+    for (const rec of [...(created.splits ?? [])].reverse()) {
+      for (const cid of rec.childIds) if (this.edges.has(cid)) this.removeEdge(cid, true);
+      if (!this.edges.has(rec.orig.id)) {
+        this.edges.set(rec.orig.id, rec.orig);
+        for (const nid of [rec.orig.a, rec.orig.b]) this.nodes.get(nid)?.edges.add(rec.orig.id);
+      }
+      if (rec.nodeWasNew) {
+        const n = this.nodes.get(rec.nodeId);
+        if (n && n.edges.size === 0) this.nodes.delete(rec.nodeId);
+      }
+    }
     for (const nid of [...created.nodeIds]) {
       const node = this.nodes.get(nid);
       if (node && node.edges.size === 0) this.nodes.delete(nid);
@@ -877,6 +932,33 @@ export class RoadNetwork {
       if (z !== null && z !== undefined && Math.abs((n.z ?? 0) - z) > JUNCTION_Z_TOL_GRADE) continue;
       const d = dist(x, y, n.x, n.y);
       if (d < bd) { bd = d; best = n; }
+    }
+    return best;
+  }
+
+  /** Resnap after a collapse: any node except excludeId, else an interior
+   * edge split (endpoint projections are not connections), else null — the
+   * caller then creates a fresh node at the drawn position. */
+  _snapPointExcludingNode(x, y, excludeId, z = 0) {
+    let bestNode = null, bn = NODE_SNAP;
+    for (const n of this.nodes.values()) {
+      if (n.id === excludeId) continue;
+      if (z !== null && z !== undefined && Math.abs((n.z ?? 0) - z) > JUNCTION_Z_TOL_GRADE) continue;
+      const d = dist(x, y, n.x, n.y);
+      if (d < bn) { bn = d; bestNode = n; }
+    }
+    if (bestNode) return { kind: 'node', id: bestNode.id };
+    let best = null, bd = EDGE_SNAP;
+    for (const e of this.edges.values()) {
+      if (e.ring) continue;
+      if (z !== null && z !== undefined) {
+        const { s: ps } = projectOnPolyline(e.pts, e.cum, x, y);
+        if (Math.abs(this._heightAt(e, ps) - z) > JUNCTION_Z_TOL_GRADE) continue;
+      }
+      const { s, d } = projectOnPolyline(e.pts, e.cum, x, y);
+      if (d >= bd) continue;
+      if (!(s >= MIN_EDGE_LENGTH) || !(e.total - s >= MIN_EDGE_LENGTH)) continue;
+      bd = d; best = { kind: 'edgeSplit', edgeId: e.id, s };
     }
     return best;
   }

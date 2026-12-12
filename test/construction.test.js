@@ -373,34 +373,49 @@ test('a split edge keeps its class and stays connected', () => {
 
 // ------------------------------------------------ minimum segment length ---
 
+test('a short road continuation builds instead of collapsing onto the snap node', () => {
+  // GAP-min-segment-length reproducer: a 10 wu road, extended by 10 wu. The
+  // far end is inside NODE_SNAP of the shared node, so both ends used to
+  // resolve to it and the segment collapsed. The near end keeps the snap
+  // (it is the intended connection); the far end must break free.
+  const net = new RoadNetwork();
+  net.addRoad([[0, 0], [10, 0]], 'street');
+  assertGraphConsistent(net, 'first-stub');
+  const res = net.addRoad([[10, 0], [20, 0]], 'street');
+  assert.equal(res.edgeIds.length, 1, `continuation must build: ${res.reason ?? ''}`);
+  assertGraphConsistent(net, 'after-continuation');
+  // And it must be drivable: a node exists near (20,0) connected through.
+  assert.ok(nodesAt(net, 20, 0, 2).length >= 1, 'a node near the new end');
+});
+
+test('a short connector onto a parallel road splits it instead of collapsing', () => {
+  // Slip-lane shape: junction node at (100,0), parallel road at y=14. The
+  // connector is 14 wu < NODE_SNAP, so both ends snap to the junction unless
+  // the far end re-resolves onto the parallel road's interior.
+  const net = new RoadNetwork();
+  net.addRoad([[0, 0], [400, 0]], 'street');
+  net.addRoad([[100, 0], [100, -400]], 'street'); // node at (100,0)
+  net.addRoad([[30, 14], [370, 14]], 'street'); // parallel lane at y=14
+  assertGraphConsistent(net, 'before-connector');
+  const res = net.addRoad([[100, 0], [100, 14]], 'street');
+  assert.equal(res.edgeIds.length, 1, `connector must build: ${res.reason ?? ''}`);
+  assertGraphConsistent(net, 'after-connector');
+});
+
 test('a segment shorter than the snap radius is rejected with a reason, not silently', () => {
   const net = new RoadNetwork();
   net.addRoad([[0, 0], [400, 0]], 'street');
   const before = { nodes: net.nodes.size, edges: net.edges.size };
 
-  // 10 wu is shorter than NODE_SNAP (18 wu). The old code returned empty
-  // arrays and changed nothing, with no way for the caller to know why.
+  // 10 wu is shorter than NODE_SNAP (18 wu), drawn exactly along the existing
+  // road: there is nothing new to build. The refusal must explain itself —
+  // either as overlap with the existing road or as a degenerate segment.
   const res = net.addRoad([[0, 0], [10, 0]], 'street');
-  assert.equal(res.edgeIds.length, 0, 'no edge is created for a too-short segment');
+  assert.equal(res.edgeIds.length, 0, 'no edge is created over an already-paved slice');
   assert.ok(res.reason, 'the result must explain why nothing was built');
-  assert.match(res.reason, /short|snap|length/i, `unhelpful reason: ${res.reason}`);
+  assert.match(res.reason, /short|snap|length|already/i, `unhelpful reason: ${res.reason}`);
   assert.equal(net.nodes.size, before.nodes, 'graph unchanged');
   assert.equal(net.edges.size, before.edges, 'graph unchanged');
-});
-
-test('a short segment between two distinct existing nodes still builds', () => {
-  // Two nodes 10 wu apart: this is a legitimate short connector, not a snap
-  // mistake, and S04.3 will need short auxiliary segments.
-  const net = new RoadNetwork();
-  net.addRoad([[0, 0], [400, 0]], 'street');
-  net.addRoad([[100, 0], [100, -400]], 'street'); // creates a node at (100,0)
-  assertGraphConsistent(net, 'before-short');
-
-  const res = net.addRoad([[100, 0], [110, 0]], 'street');
-  // Either it builds (creating a genuine 10 wu stub) or it is rejected with a
-  // reason; it must never silently do nothing.
-  assert.ok(res.edgeIds.length > 0 || res.reason,
-    'a short segment must either build or explain itself');
 });
 
 // ------------------------------------------------------- failure safety ---
