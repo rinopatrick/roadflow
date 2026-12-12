@@ -91,7 +91,12 @@ export function canChangeLane(vehicle, targetLane, index, ctx) {
 export function planExitLane(vehicle, need) {
   const planDist = Math.max(LANE_CHANGE.planAheadBase, need.speed * LANE_CHANGE.planAheadTime);
   const startS = need.edgeTotal - planDist;
-  if (vehicle.s > startS) {
+  // The window opens at startS. It closes at the point of no return: the
+  // transition needs speed * duration plus the same stop margin canChangeLane
+  // enforces, so past criticalS no legal completion is possible and the car
+  // must continue in its current lane and reroute.
+  const criticalS = need.edgeTotal - (need.speed * LANE_CHANGE.duration + 10);
+  if (vehicle.s > criticalS) {
     return { targetLane: need.toLane, startS, missed: true };
   }
   return { targetLane: need.toLane, startS, missed: false };

@@ -63,6 +63,51 @@ describe('S04.3 integration', () => {
     assert.match(r.reason, /opposing/);
   });
 
+  it('a car needing the outer lane starts and completes the change inside the planning window', () => {
+    const { net, n, e } = yJunction();
+    const sim = new TrafficSim(net, { rng: makeRng(5) });
+    const car = sim.spawn(n.id, e.id);
+    assert.ok(car);
+    car.route.steps[0].connectorLane = 1;
+    assert.equal(car.currentStep().lane, 0, 'starts in lane 0, needs lane 1');
+    let startedAt = null;
+    let completedLane = null;
+    for (let t = 0; t < 60 * 30 && car.step === 0 && !car.dead; t++) {
+      const wasChanging = !!car._changing;
+      sim.update(1 / 60);
+      if (!wasChanging && car._changing && startedAt === null) startedAt = car.s;
+      if (!car._changing && startedAt !== null && completedLane === null) completedLane = car.currentStep().lane;
+    }
+    assert.ok(startedAt !== null, 'the mandatory lane change never started on an empty road');
+    assert.equal(completedLane, 1, 'the car must hold the required lane before the junction');
+  });
+
+  it('a lane change is refused while the target lane gap is too small', () => {
+    const { net, n, e } = yJunction();
+    const sim = new TrafficSim(net, { rng: makeRng(6) });
+    const car = sim.spawn(n.id, e.id);
+    assert.ok(car);
+    // Free the spawn zone before spawning the blocker, or the second spawn
+    // is refused for lack of clearance.
+    car.s = 320;
+    car.speed = 18;
+    const blocker = sim.spawn(n.id, e.id);
+    assert.ok(blocker && car !== blocker, 'blocker spawns once the spawn zone is clear');
+    car.route.steps[0].connectorLane = 1;
+    blocker.route.steps[0].connectorLane = 1;
+    blocker.currentStep().lane = 1;
+    // Inside the planning window, with the blocker close ahead in the target
+    // lane: front gap is 324 - 320 - 7 = -3 wu, far under the minimum.
+    blocker.s = 324;
+    blocker.speed = 18;
+    sim.update(1 / 60);
+    assert.ok(!car._changing, 'change must be refused: target lane occupied just ahead');
+    // Control: with the blocker far enough ahead the same change is legal.
+    blocker.s = 350;
+    sim.update(1 / 60);
+    assert.ok(car._changing, 'change must start once the target lane is clear');
+  });
+
   it('a lane-changing car advances once per tick while occupying both lanes', () => {
     const { net, n, e } = yJunction();
     const sim = new TrafficSim(net, { rng: makeRng(3) });

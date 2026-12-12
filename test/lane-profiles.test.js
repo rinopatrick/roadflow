@@ -64,6 +64,20 @@ describe('S04.1 lane profiles', () => {
     assert.throws(() => normaliseProfile({ access: 'hyperloop' }), /access/);
   });
 
+  it('replacing an edge profile object is always reflected in resolution', () => {
+    const edge = { cls: 'street', profile: { forward: 2 } };
+    assert.equal(profileFor(edge).forward, 2);
+    assert.equal(profileFor(edge).forward, 2);
+    edge.profile = { forward: 3 };
+    assert.equal(profileFor(edge).forward, 3, 'a replacement profile object must never serve stale values');
+    edge.cls = 'avenue';
+    assert.equal(profileFor(edge).speed, 18, 'a changed class must never serve stale values');
+    const plain = { cls: 'street' };
+    assert.equal(profileFor(plain).backward, 1);
+    plain.oneway = true;
+    assert.equal(profileFor(plain).backward, 0, 'a newly set oneway flag must never serve stale values');
+  });
+
   it('lanesAvailable reports zero-lane directions as unavailable', () => {
     assert.equal(lanesAvailable(profileFor({ cls: 'street', oneway: true }), 1), 1);
     assert.equal(lanesAvailable(profileFor({ cls: 'street', oneway: true }), -1), 0);

@@ -596,8 +596,11 @@ export class TrafficSim {
         continue;
       }
       if (car._cooldown > 0) car._cooldown -= dt;
-      const nextStep = car.route.steps[car.step + 1];
-      const needLane = nextStep?.connectorLane ?? st.lane;
+      // The mandatory lane is the exit lane THIS edge must hold at its end
+      // junction (the lane the next connector starts from), not the following
+      // junction's need: lane-aware routing already chains lanes consistently,
+      // so this only triggers when the car physically diverges from its route.
+      const needLane = st.connectorLane ?? st.lane;
       if (needLane === st.lane) continue;
       // Mandatory exit-lane change only: voluntary speed changes arrive S04.5+.
       const plan = planExitLane(
@@ -633,14 +636,19 @@ export class TrafficSim {
 
   /** Cars on the same edge+direction for gap checks (includes changers). */
   _laneIndex(edge, dir, self) {
-    const indexed = this._tickIndex?.byEdgeDir.get(edgeDirKey(edge.id, dir));
-    if (indexed) return { cars: indexed.filter(o => o !== self && !o.dead) };
+    const pool = this._tickIndex?.byEdgeDir.get(edgeDirKey(edge.id, dir));
     const cars = [];
-    for (const o of this.cars.values()) {
+    for (const o of pool ?? this.cars.values()) {
       if (o === self || o.dead) continue;
       const os = o.currentStep();
-      if (!os || os.edgeId !== edge.id || os.dir !== dir) continue;
+      if (!os) continue;
+      if (!pool && (os.edgeId !== edge.id || os.dir !== dir)) continue;
       cars.push({ lane: os.lane, s: o.s, speed: o.speed, _changing: o._changing });
+      // A mid-transition car physically straddles both lanes, so it must
+      // constrain gap checks in the target lane too, not just its source.
+      if (o._changing && o._changing.toLane !== os.lane) {
+        cars.push({ lane: o._changing.toLane, s: o.s, speed: o.speed, _changing: o._changing });
+      }
     }
     return { cars };
   }
