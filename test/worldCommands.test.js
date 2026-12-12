@@ -687,7 +687,9 @@ test('a grid whose segment the graph refuses builds NOTHING', () => {
   const segments = [
     [[0, 0], [0, 400]],
     [[200, 0], [200, 400]],
-    [[200, 0], [205, 0]],   // 5 wu: below the snapping distance
+    [[0, 0], [0, 400]],     // exact duplicate of segment 1: already paved.
+    // (A merely short segment builds since issue #1 — collapse-aware
+    // re-resolution — so it can no longer exercise this path.)
   ];
   const before = norm(w);
   const r = h.execute(w, { kind: COMMAND_KIND.ADD_GRID, segments, cls: 'street' });
