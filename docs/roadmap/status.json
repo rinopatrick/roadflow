@@ -1775,7 +1775,8 @@
     }
    ],
    "notes": [
-    "Reopened after review: bridge rendering and picking are only partly height-aware; painter order still does not guarantee deck-over-lower-vehicle occlusion and required browser evidence is missing."
+    "Reopened after review: bridge rendering and picking are only partly height-aware; painter order still does not guarantee deck-over-lower-vehicle occlusion and required browser evidence is missing.",
+    "2026-12-13 audit: PARTIALLY CONTRADICTED — bridge/tunnel picking levels are browser-tested (ui.js ground/12/-12 z-levels). Painter-order occlusion and manual visual evidence remain operator-judged, see issue #3."
    ]
   },
   {
@@ -1794,7 +1795,8 @@
     }
    ],
    "notes": [
-    "Reopened because it depends on incomplete bridge/ramp interaction; tunnel picking/render evidence remains incomplete even though tunnel decks are excluded from the normal elevated pass."
+    "Reopened because it depends on incomplete bridge/ramp interaction; tunnel picking/render evidence remains incomplete even though tunnel decks are excluded from the normal elevated pass.",
+    "2026-12-13 audit: same shape as S04.1 — picking browser-tested, visual occlusion evidence operator-judged."
    ]
   },
   {
@@ -1814,7 +1816,8 @@
    ],
    "notes": [
     "Reopened because interchange template connectivity matrix and queue-stress evidence are missing; downstream completion claims must be revalidated after S05.2/S05.3.",
-    "2026-05-26: lane-change execution defects confirmed and fixed (c3954e4); interchanges.test.js passes. Queue-stress + connectivity matrix coverage still unaudited — see issue #4."
+    "2026-05-26: lane-change execution defects confirmed and fixed (c3954e4); interchanges.test.js passes. Queue-stress + connectivity matrix coverage still unaudited — see issue #4.",
+    "2026-12-13 audit: lane-change execution fixed (c3954e4); interchange topology tests pass. Queue-stress evidence still missing — folded into issue #4 follow-on work."
    ]
   },
   {
@@ -1833,7 +1836,8 @@
     }
    ],
    "notes": [
-    "Reopened after review: map profile generation exists and the new-city setup is being wired, but full browser/manual verification of all profiles and starter preview evidence is incomplete."
+    "Reopened after review: map profile generation exists and the new-city setup is being wired, but full browser/manual verification of all profiles and starter preview evidence is incomplete.",
+    "2026-12-13 audit: PARTIALLY CONTRADICTED — new-city profile/difficulty controls browser-tested end-to-end (startOptions.js). All-profiles manual sweep remains operator work (issue #3)."
    ]
   },
   {
@@ -1852,7 +1856,8 @@
     }
    ],
    "notes": [
-    "Reopened after review: difficulty data exists and partial runtime scaling is being wired, but pacing fixtures, reward preview/history, menu coverage and operator pacing approval are incomplete."
+    "Reopened after review: difficulty data exists and partial runtime scaling is being wired, but pacing fixtures, reward preview/history, menu coverage and operator pacing approval are incomplete.",
+    "2026-12-13 audit: difficulty control wired and browser-tested. Pacing approval is operator judgment (issue #3)."
    ]
   },
   {
@@ -1890,7 +1895,8 @@
     }
    ],
    "notes": [
-    "Reopened after review: scenario fixtures exist but are not playable in the game; several fixtures are internally incoherent and most reference solutions are empty/unexecuted."
+    "Reopened after review: scenario fixtures exist but are not playable in the game; several fixtures are internally incoherent and most reference solutions are empty/unexecuted.",
+    "2026-12-13 audit: CONFIRMED OPEN — only firstConnection reachable; no picker; fixtures topologically coherent now. Converted to issue #8."
    ]
   },
   {
@@ -1910,7 +1916,8 @@
    ],
    "notes": [
     "Reopened after review: experiment comparison/export workflow is not integrated in the game and existing metric evidence is not an honest paired run.",
-    "2026-05-26: experiments.test.js + experimentsSim.test.js pass (26/26 batch). Game-integration + honest-paired-run claim unaudited — see issue #4."
+    "2026-05-26: experiments.test.js + experimentsSim.test.js pass (26/26 batch). Game-integration + honest-paired-run claim unaudited — see issue #4.",
+    "2026-12-13 audit: CONFIRMED OPEN — experiments.js engine has zero UI integration. Converted to issue #7."
    ]
   },
   {
@@ -1929,7 +1936,8 @@
     }
    ],
    "notes": [
-    "Reopened after review: only rush-hour demand modulation is live; incidents, closures and service dispatch are not playable or correctly integrated."
+    "Reopened after review: only rush-hour demand modulation is live; incidents, closures and service dispatch are not playable or correctly integrated.",
+    "2026-12-13 audit: PARTIAL — cityServices integrated in main.js; incidents/closures/service dispatch playable-correctness unproven. Folded into release verification (issue #3)."
    ]
   },
   {
@@ -1948,7 +1956,8 @@
     }
    ],
    "notes": [
-    "Reopened after review: budget plumbing is partial and not part of a validated playable loop."
+    "Reopened after review: budget plumbing is partial and not part of a validated playable loop.",
+    "2026-12-13 audit: PARTIAL — budget plumbing exists (refunds); validated playable loop unproven. Folded into release verification (issue #3)."
    ]
   },
   {
@@ -1967,7 +1976,8 @@
     }
    ],
    "notes": [
-    "Reopened after review: transit engine tests exist but stops, lines, buses, passenger ownership and rendering are not playable gameplay."
+    "Reopened after review: transit engine tests exist but stops, lines, buses, passenger ownership and rendering are not playable gameplay.",
+    "2026-12-13 audit: CONFIRMED OPEN — no transit UI exists at all. Converted to issue #5."
    ]
   },
   {
@@ -1986,7 +1996,8 @@
     }
    ],
    "notes": [
-    "Reopened after review: walking engine tests exist but validated sidewalks, crossings, mode choice and pedestrian rendering are not playable gameplay."
+    "Reopened after review: walking engine tests exist but validated sidewalks, crossings, mode choice and pedestrian rendering are not playable gameplay.",
+    "2026-12-13 audit: CONFIRMED OPEN — no pedestrian rendering. Converted to issue #6."
    ]
   },
   {
@@ -2006,7 +2017,8 @@
    ],
    "notes": [
     "Reopened after review: R3 scenario evidence was false because reference solutions are mostly empty and none is executed against the real command/runtime path.",
-    "2026-05-26: scenarioExecution/scenarioPlayable/scenarioFixtures tests exist and pass (part of 26/26 evidence batch). Whether reference solutions now execute end-to-end against real command paths unaudited — see issue #4."
+    "2026-05-26: scenarioExecution/scenarioPlayable/scenarioFixtures tests exist and pass (part of 26/26 evidence batch). Whether reference solutions now execute end-to-end against real command paths unaudited — see issue #4.",
+    "2026-12-13 audit: PARTIALLY CONTRADICTED — firstConnection reference executes end-to-end and passes; 7/8 solutions empty = unproven beatable. Converted to issue #8."
    ]
   },
   {
@@ -2026,7 +2038,8 @@
    ],
    "notes": [
     "Reopened after review: benchmark evidence does not cover the required vehicle/building/pedestrian mix, large case, render/input/memory measurements or repeated runs.",
-    "2026-05-26: allegation CONFIRMED — benchmark still lacks large case/render/input/memory/repeats. Tracked as issue #2. Medium-tick CPU improved meanwhile (p95 6.3ms at c3954e4)."
+    "2026-05-26: allegation CONFIRMED — benchmark still lacks large case/render/input/memory/repeats. Tracked as issue #2. Medium-tick CPU improved meanwhile (p95 6.3ms at c3954e4).",
+    "2026-12-13 audit: benchmark coverage much improved (issue #2); input-latency harness and large-case perf remain on that issue."
    ]
   },
   {
@@ -2389,6 +2402,7 @@
    "https://github.com/rinopatrick/roadflow/issues/2": "benchmark coverage incomplete (large case, render, input, memory, repeats) — confirms the S06.4 reopen note",
    "https://github.com/rinopatrick/roadflow/issues/3": "operator-gated release verification (manual matrix, keyboard walkthrough, user study, publication decision) — inherently human",
    "https://github.com/rinopatrick/roadflow/issues/4": "per-task audit of reopenNotes vs implementation reality"
-  }
+  },
+  "audit20261213": "Issue #4 audit completed: every reopenNote verified or converted. Confirmed-open feature gaps filed as issues #5 (transit UI), #6 (pedestrian rendering), #7 (experiments integration), #8 (scenario picker + reference solutions). Systemic finding: the S06/S07 series built tested ENGINES but not gameplay integration. S04.x items were better than alleged (browser-tested); remaining evidence is operator-judged (issue #3)."
  }
 }
