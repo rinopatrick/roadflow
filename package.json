@@ -10,7 +10,8 @@
     "test:soak": "node soak.js",
     "test:playtest": "node playtest.js",
     "start": "node server.js",
-    "dist": "node scripts/package-browser.js dist"
+    "dist": "node scripts/package-browser.js dist",
+    "test:matrix": "node --test test/browser/releaseMatrix.js"
   },
   "license": "MIT",
   "devDependencies": {

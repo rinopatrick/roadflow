@@ -15,7 +15,18 @@ import { createServer } from 'node:net';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { chromium } from 'playwright';
+import { chromium, firefox } from 'playwright';
+
+// Browser selection for the compatibility matrix (S08.2): default chromium,
+// RF_BROWSER=firefox for the playwright Firefox build, RF_BROWSER=msedge for
+// the system Edge channel on Windows. WebKit/Safari has no environment on
+// this machine and stays an explicit waiver, not a pass claim.
+function browserLauncher() {
+  const which = process.env.RF_BROWSER ?? 'chromium';
+  if (which === 'firefox') return { type: firefox, options: {} };
+  if (which === 'msedge') return { type: chromium, options: { channel: 'msedge' } };
+  return { type: chromium, options: {} };
+}
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const DEFAULT_VIEWPORT = { width: 1280, height: 800 };
@@ -105,10 +116,11 @@ export async function startServer({ timeoutMs = 20000 } = {}) {
 /**
  * Opens the game with cleared storage so a previous save cannot change the
  * starting world. Collects console errors, page errors and failed requests
- * (favicon excluded: the dev server has no icon and a 404 there is not a bug).
+ * (favicon excluded: browsers probe for it inconsistently across engines).
  */
-export async function launchGame({ baseUrl, viewport = DEFAULT_VIEWPORT, seed = 1, deviceScaleFactor = 1 } = {}) {
-  const browser = await chromium.launch();
+export async function launchGame({ baseUrl, viewport = DEFAULT_VIEWPORT, seed = 1, deviceScaleFactor = 1, acceptDialogs = false } = {}) {
+  const launcher = browserLauncher();
+  const browser = await launcher.type.launch(launcher.options);
   const context = await browser.newContext({ viewport, deviceScaleFactor });
   const page = await context.newPage();
 
@@ -119,7 +131,10 @@ export async function launchGame({ baseUrl, viewport = DEFAULT_VIEWPORT, seed = 
   page.on('requestfailed', r => {
     if (!r.url().includes('favicon')) errors.push(`requestfailed: ${r.url()} ${r.failure()?.errorText ?? ''}`);
   });
-  page.on('dialog', async d => { dialogs.push(d.message()); await d.dismiss(); });
+  // Tests that exercise confirm-gated flows (new map over a dirty city) need
+  // the accept path; the default stays dismiss so an unexpected dialog can
+  // never silently approve a destructive action.
+  page.on('dialog', async d => { dialogs.push(d.message()); if (acceptDialogs) await d.accept(); else await d.dismiss(); });
 
   await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
   await page.goto(`${baseUrl}?seed=${seed}`, { waitUntil: 'load' });

@@ -8,6 +8,7 @@ import { normalize, join, sep } from 'node:path';
 // are entry/assets.
 export const PACKAGE_ALLOWLIST = [
   'index.html',
+  'favicon.svg',
   'README.md',
   'docs/a11y-statement.md',
   'src/ui.css',

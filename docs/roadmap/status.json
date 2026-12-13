@@ -1816,7 +1816,7 @@
    ],
    "notes": [
     "Reopened because interchange template connectivity matrix and queue-stress evidence are missing; downstream completion claims must be revalidated after S05.2/S05.3.",
-    "2026-05-26: lane-change execution defects confirmed and fixed (c3954e4); interchanges.test.js passes. Queue-stress + connectivity matrix coverage still unaudited — see issue #4.",
+    "2026-12-13: lane-change execution defects confirmed and fixed (c3954e4); interchanges.test.js passes. Queue-stress + connectivity matrix coverage still unaudited — see issue #4.",
     "2026-12-13 audit: lane-change execution fixed (c3954e4); interchange topology tests pass. Queue-stress evidence still missing — folded into issue #4 follow-on work."
    ]
   },
