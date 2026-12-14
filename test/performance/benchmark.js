@@ -3,7 +3,7 @@
 // warmup, vehicle route query p95, walk-plan throughput for 1000 pedestrian
 // journeys, and memory per fixture. Three repeated runs per size report
 // median-of-medians and spread. Render and input-to-preview latency are
-// measured separately in a real browser by benchRender.js — rasterisation
+// measured separately in a real browser by benchRender.js â€” rasterisation
 // cost does not exist in node, so a stub would measure the wrong thing.
 // Run: node test/performance/benchmark.js  (BENCH_LARGE=1 includes large)
 import { RoadNetwork } from '../../src/roadNetwork.js';
@@ -138,17 +138,25 @@ function measureWalkPlans() {
   return { walkMs1000: ms };
 }
 
+import { cpus, platform, totalmem } from 'node:os';
+const hw = {
+  cpu: cpus()[0]?.model ?? 'unknown', cores: cpus().length,
+  platform: platform(), memoryGB: Math.round(totalmem() / 1073741824),
+  node: process.version,
+};
+console.log(`hardware: ${hw.cpu} (${hw.cores} cores), ${hw.platform}, ${hw.memoryGB}GB, node ${hw.node}`);
+
 const REPEATS = 3;
 const results = [measure('small', 'small', REPEATS), measure('medium', 'medium', REPEATS)];
 if (process.env.BENCH_LARGE === '1') results.push(measure('large', 'large', REPEATS));
 const walk = measureWalkPlans();
 const med = results.find(r => r.label === 'medium');
 if (med && med.p95 > 8) {
-  console.log(`NOTE: medium tick p95 ${med.p95.toFixed(2)}ms exceeds the 8ms target on this machine — recorded, not waived.`);
+  console.log(`NOTE: medium tick p95 ${med.p95.toFixed(2)}ms exceeds the 8ms target on this machine â€” recorded, not waived.`);
 } else if (med) {
   console.log('medium tick p95 within the 8ms target on this machine.');
 }
 if (process.env.BENCH_JSON) {
   const { writeFileSync } = await import('node:fs');
-  writeFileSync(process.env.BENCH_JSON, JSON.stringify({ results, walk, at: new Date().toISOString() }, null, 1));
+  writeFileSync(process.env.BENCH_JSON, JSON.stringify({ hardware: hw, results, walk, at: new Date().toISOString() }, null, 1));
 }

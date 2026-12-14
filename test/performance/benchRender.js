@@ -1,10 +1,10 @@
 // S08.1 render + input-latency benchmark. Runs in a real browser via the
 // browser harness because rasterisation cost does not exist in node.
 // CAVEAT: headless chromium rasterises in software (no GPU), so frame times
-// are an upper bound, not representative of GPU-backed user hardware — they
+// are an upper bound, not representative of GPU-backed user hardware â€” they
 // are still useful as a regression signal for the JS/driver side.
 // Run: node test/performance/benchRender.js
-import { startServer, launchGame } from '../browser/harness.js';
+import { startServer, launchGame, dismissHelp } from '../browser/harness.js';
 
 function percentile(a, p) {
   const s = [...a].sort((x, y) => x - y);
@@ -16,7 +16,17 @@ const server = await startServer();
 const game = await launchGame({ baseUrl: server.baseUrl, seed: 5 });
 const { page } = game;
 
+// The boot help overlay covers the canvas and eats pointer events â€” dismiss it
+// first or every mouse measurement below silently hits the wrong target.
+await dismissHelp(page);
+
 try {
+  const ctx = await page.evaluate(() => ({
+    ua: navigator.userAgent, dpr: window.devicePixelRatio,
+    viewport: { w: window.innerWidth, h: window.innerHeight },
+  }));
+  console.log(`browser: ${ctx.ua.match(/HeadlessChrome\/[\d.]+/)?.[0] ?? 'unknown'} dpr=${ctx.dpr} viewport=${ctx.viewport.w}x${ctx.viewport.h} (headless, software raster)`);
+
   // Frame timing while panning with real input: 300 frames.
   const framesPromise = page.evaluate(() => new Promise((resolve) => {
     const times = [];
@@ -59,7 +69,7 @@ try {
   await page.mouse.move(box.x + box.width / 3 + 120, box.y + box.height / 3 + 40, { steps: 3 });
   const inputMs = await latencyPromise;
   await page.mouse.up();
-  if (inputMs === -1) console.log('input-to-preview: no draft within 2s — measurement failed, investigate');
+  if (inputMs === -1) console.log('input-to-preview: no draft within 2s â€” measurement failed, investigate');
   else console.log(`input-to-draft latency: ${inputMs.toFixed(1)}ms (game-side, target < 50ms per S08.1)`);
 
   if (game.errors.length) console.log('page errors during bench:', game.errors.slice(0, 3));

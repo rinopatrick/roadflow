@@ -11,7 +11,10 @@
     "test:playtest": "node playtest.js",
     "start": "node server.js",
     "dist": "node scripts/package-browser.js dist",
-    "test:matrix": "node --test test/browser/releaseMatrix.js"
+    "test:matrix": "node --test test/browser/releaseMatrix.js",
+    "test:bench": "node test/performance/benchmark.js",
+    "test:bench:render": "node test/performance/benchRender.js",
+    "test:bench:full": "node scripts/bench-full.js"
   },
   "license": "MIT",
   "devDependencies": {
