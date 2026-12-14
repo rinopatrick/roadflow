@@ -164,6 +164,42 @@ export class TrafficSim {
     return this._spawnVehicle(fromId, toId, 'truck', options);
   }
 
+  /**
+   * Issue #5: spawn a bus on cyclic line service. The route is stitched from
+   * consecutive stop-to-stop legs (including last->first) on the curb lane,
+   * so the vehicle loops its line forever instead of despawning, and dwells
+   * at each stop boundary for `dwell` seconds. Returns null when any leg is
+   * unroutable — a broken line honestly cannot service.
+   */
+  spawnLineBus(stopIds, { lineId = null, dwell = 6 } = {}) {
+    if (this.cars.size > 2600) return null;
+    if (!Array.isArray(stopIds) || stopIds.length < 2) return null;
+    const steps = [];
+    for (let i = 0; i < stopIds.length; i++) {
+      const from = stopIds[i];
+      const to = stopIds[(i + 1) % stopIds.length];
+      const path = findPath(this.net, from, to);
+      if (!path || path.nodes.length < 2) return null;
+      const leg = pathToSteps(this.net, path.nodes);
+      if (!leg || !leg.length) return null;
+      for (const st of leg) st.lane = 0; // buses hold the curb lane
+      steps.push(...leg);
+    }
+    const nodes = steps.map(st => st.from).concat(steps.length ? [steps[steps.length - 1].to] : []);
+    const vehicle = new Car({ nodes, steps }, Math.floor(this.rng() * CAR_COLORS.length), 'bus');
+    vehicle.net = this.net;
+    vehicle.originTime = this.time;
+    vehicle.purpose = 'transit';
+    vehicle.lineId = lineId;
+    vehicle.loop = true;
+    vehicle.dwell = dwell;
+    vehicle.stopNodes = new Set(stopIds);
+    vehicle.dwellRemaining = dwell; // service starts with the first stop visit
+    if (this._blockedAtSpawn(vehicle)) return null;
+    this.cars.set(vehicle.id, vehicle);
+    return vehicle;
+  }
+
   /** Shared legal-route spawn construction for every vehicle kind. */
   _spawnVehicle(fromId, toId, kind, options = {}, { legacyFallback = false } = {}) {
     if (this.cars.size > 2600) return null;
@@ -265,6 +301,14 @@ export class TrafficSim {
     }
     for (const car of this.cars.values()) {
       if (car.dead) continue;
+      if (car.dwellRemaining > 0) {
+        // Line-service dwell (issue #5): the bus stands at the stop. No
+        // advance, no acceleration — boarding time is real time.
+        car.dwellRemaining -= dt;
+        car.speed = 0;
+        car.waiting += dt;
+        continue;
+      }
       const desired = intents.get(car.id);
       if (desired === undefined) continue;
       car.speed += clamp(desired - car.speed, -30 * dt, 8 * dt);
@@ -300,6 +344,14 @@ export class TrafficSim {
         car.step++;
 
         if (car.step >= car.route.steps.length) {
+          if (car.loop) {
+            // Cyclic line service: the end of the stitched route IS the
+            // start, so wrapping is just another stop boundary.
+            car.step = 0;
+            const first = car.route.steps[0];
+            if (first && car.stopNodes?.has(first.from)) car.dwellRemaining = car.dwell ?? 0;
+            continue;
+          }
           car.dead = true;
           car.arrived = true;
           this.stats.trips++;
@@ -307,6 +359,12 @@ export class TrafficSim {
           this.metrics.recordTrip(car.tripTimer);
           if (car.onArrive) car.onArrive(car);
           break;
+        }
+        // Stop boundary inside the route: dwell when the node just reached
+        // is one of the line's stops.
+        const entered = car.route.steps[car.step];
+        if (car.loop && entered && car.stopNodes?.has(entered.from)) {
+          car.dwellRemaining = car.dwell ?? 0;
         }
       }
 

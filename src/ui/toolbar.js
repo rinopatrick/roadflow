@@ -17,6 +17,7 @@ export const CATEGORIES = [
   { id: 'roads', label: 'Roads', icon: 'road' },
   { id: 'junctions', label: 'Junctions', icon: 'roundabout' },
   { id: 'buildings', label: 'Buildings', icon: 'house' },
+  { id: 'transit', label: 'Transit', icon: 'transit' },
   { id: 'demolish', label: 'Demolish', icon: 'bulldoze' },
 ];
 
@@ -35,6 +36,8 @@ export const TOOLS = [
   { id: 'factory', icon: 'factory', label: 'Factory', key: '8', category: 'buildings', hint: 'place on buildable land near a road' },
   { id: 'depot', icon: 'depot', label: 'Depot', key: '', category: 'buildings', hint: 'external raw-material source for freight' },
   { id: 'park', icon: 'park', label: 'Park', key: '', category: 'buildings', hint: 'small noise buffer for nearby homes' },
+  { id: 'busstop', icon: 'busstop', label: 'Bus stop', key: '', category: 'transit', hint: 'click a road junction to place or remove a stop' },
+  { id: 'busline', icon: 'transit', label: 'Bus line', key: '', category: 'transit', hint: 'click stops in order, Enter to start the line' },
   { id: 'bulldoze', icon: 'bulldoze', label: 'Bulldoze', key: '9', category: 'demolish', hint: 'click a building or junction to remove it' },
   { id: 'select', icon: 'select', label: 'Select', key: '0', category: 'select', hint: 'click anything on the map to inspect it' },
 ];

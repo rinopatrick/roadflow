@@ -6,6 +6,8 @@ import { Environment } from './environment.js';
 import { rushMultiplier } from './events.js';
 import { findPath, pathToSteps } from './pathfinding.js';
 import { PedestrianSim } from './pedestrians.js';
+import { TransitService } from './transitService.js';
+import { WALK_LIMITS } from './walking.js';
 import { sidewalkFor, WALK } from './walking.js';
 import { rulesFor } from './rules.js';
 
@@ -26,12 +28,17 @@ export class CityServices {
     // Pedestrians live on the world beside traffic (issue #6). Construction is
     // idempotent so both fresh games and hydration converge on one sim.
     if (!world.pedestrians) world.pedestrians = new PedestrianSim(world.net, { rng: eco.rng });
+    this.transit = new TransitService({ net: world.net, traffic: world.traffic });
     this._bindPedestrians();
   }
 
   _bindPedestrians() {
     const peds = this.world.pedestrians;
-    peds.onArrive = (pedId) => this.completeJourney(pedId);
+    peds.onArrive = (pedId) => {
+      const j = this.demand.journeyForVehicle(pedId);
+      if (j?.mode === 'transit' && j.transit) { this._transitLegArrived(j, pedId); return; }
+      this.completeJourney(pedId);
+    };
     peds.onCancel = (pedId) => {
       const j = this.demand.journeyForVehicle(pedId);
       if (j) this.demand.cancel(j.id, 'routeDestroyed');
@@ -45,6 +52,8 @@ export class CityServices {
     this.bindVehicles();
     if (!this.world.pedestrians) this.world.pedestrians = new PedestrianSim(this.world.net, { rng: this.world.eco.rng });
     this.world.pedestrians.fromJSON(data.pedestrians ?? {});
+    if (!this.transit) this.transit = new TransitService({ net: this.world.net, traffic: this.world.traffic });
+    this.transit.fromJSON(data.transit ?? {});
     this._bindPedestrians();
   }
 
@@ -75,6 +84,7 @@ export class CityServices {
       demand: this.demand.toJSON(),
       logistics: this.logistics.toJSON(),
       pedestrians: this.world.pedestrians?.toJSON() ?? null,
+      transit: this.transit?.toJSON() ?? null,
     };
   }
 
@@ -117,6 +127,8 @@ export class CityServices {
     this.logistics.update(dt);
     this._generateDemand(dt);
     this.world.pedestrians?.update(dt, traffic.time);
+    this.transit?.update(dt);
+    this._consumeAlighted();
     this.demand.dispatchAll((from, to, journey) => this._spawnJourneyVehicle(from, to, journey), traffic.time);
     this.demand.expire(traffic.time, rules.serviceDeadline);
     this._dispatchFreight();
@@ -193,7 +205,105 @@ export class CityServices {
     return walkTime <= this.rules().serviceDeadline * 0.5 ? 'walk' : 'drive';
   }
 
+  /** Walking-network distance in wu, or null when unwalkable. */
+  _walkDistance(fromNode, toNode) {
+    const path = findPath(this.world.net, fromNode, toNode);
+    if (!path) return null;
+    const steps = pathToSteps(this.world.net, path.nodes);
+    if (!steps) return null;
+    let dist = 0;
+    for (const st of steps) {
+      const edge = this.world.net.edges.get(st.edgeId);
+      if (!edge || !sidewalkFor(edge)) return null;
+      dist += edge.total;
+    }
+    return dist;
+  }
+
+  /**
+   * Multimodal mode choice (issue #5): transit when one line serves stops
+   * within walking access of BOTH endpoints and the estimate — walking legs,
+   * half headway average wait, ride — fits the deadline with margin. The
+   * abstract 1.15x car comparison is deliberately NOT applied here: on
+   * free-flow roads a bus can never beat a car driving the same lane, so the
+   * rule would make transit mathematically impossible exactly when streets
+   * are empty. The player's stop placement is the consent — they built the
+   * line to attract these riders.
+   */
+  _chooseTransit(from, to) {
+    if (!this.transit || this.transit.lines.size === 0) return null;
+    const deadline = this.rules().serviceDeadline;
+    let best = null;
+    for (const line of this.transit.lines.values()) {
+      for (const fromStop of line.stops) {
+        const w1 = this._walkDistance(from, fromStop);
+        if (w1 == null || w1 > WALK_LIMITS.transitAccess) continue;
+        for (const toStop of line.stops) {
+          if (toStop === fromStop) continue;
+          const w2 = this._walkDistance(toStop, to);
+          if (w2 == null || w2 > WALK_LIMITS.transitAccess) continue;
+          const ridePath = findPath(this.world.net, fromStop, toStop);
+          const rideEst = ridePath?.time ?? Infinity;
+          const est = (w1 + w2) / WALK.speed + line.headway / 2 + rideEst;
+          if (est > deadline * 0.9) continue;
+          if (!best || est < best.est) best = { line, fromStop, toStop, est };
+        }
+      }
+    }
+    return best;
+  }
+
+  /** A walking leg of a transit journey arrived: advance the chain. */
+  _transitLegArrived(j, pedId) {
+    if (j.transit.stage === 'toDest') { this.completeJourney(pedId); return; }
+    if (j.transit.stage !== 'toStop') return;
+    const line = this.transit.lines.get(j.transit.line);
+    if (!line) { this.demand.cancel(j.id, 'lineRemoved'); return; }
+    if (!this.transit.enqueue(j.id, j.transit.fromStop, j.transit.toStop, line.id)) {
+      this.demand.cancel(j.id, 'transitFull');
+      return;
+    }
+    j.transit.stage = 'waiting';
+  }
+
+  /** Passengers the buses dropped off start their last walking leg. */
+  _consumeAlighted() {
+    if (!this.transit) return;
+    for (const [jid, stopId] of [...this.transit.alighted.entries()]) {
+      this.transit.alighted.delete(jid);
+      const j = this.demand.journeys.get(jid);
+      if (!j || j.state !== 'active' || !j.transit) continue;
+      const dest = this.world.eco.buildings.get(j.destination);
+      if (!dest) { this.demand.cancel(jid, 'deletedDestination'); continue; }
+      const ped = this.world.pedestrians.spawn(stopId, dest.drivewayNode, j);
+      if (!ped) { this.demand.cancel(jid, 'routeDestroyed'); continue; }
+      j.transit.stage = 'toDest';
+      j.vehicleId = ped.id;
+      // demand has no remap API; the vehicle-keyed lookup is owned here too.
+      this.demand._vehicleJourney.set(ped.id, j.id);
+    }
+    // Hygiene: cancelled journeys never haunt queues or buses. Independent of
+    // alighting — a cancellation can be the only transit event for minutes.
+    for (const j of this.demand.journeys.values()) {
+      if (j.mode === 'transit' && (j.state === 'cancelled' || j.state === 'completed')) {
+        this.transit.removePassenger(j.id);
+      }
+    }
+  }
+
   _spawnJourneyVehicle(from, to, journey) {
+    const transitChoice = this._chooseTransit(from, to);
+    if (transitChoice) {
+      const ped = this.world.pedestrians.spawn(from, transitChoice.fromStop, journey);
+      if (ped) {
+        journey.mode = 'transit';
+        journey.transit = {
+          stage: 'toStop', line: transitChoice.line.id,
+          fromStop: transitChoice.fromStop, toStop: transitChoice.toStop,
+        };
+        return ped;
+      }
+    }
     if (this._chooseJourneyMode(from, to) === 'walk') {
       const ped = this.world.pedestrians.spawn(from, to, journey);
       if (ped) {

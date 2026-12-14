@@ -181,7 +181,7 @@ export function inputMode(tracker, hasDraft) {
  *      preventDefault here would make the button keyboard-unreachable.
  */
 export function keyboardAction(ev, scope = {}) {
-  const { dialog = null, panel = null, hasDraft = false } = scope;
+  const { dialog = null, panel = null, hasDraft = false, hasLineDraft = false } = scope;
   const target = ev?.target ?? {};
 
   // 1. A control the user is typing into always wins.
@@ -213,9 +213,9 @@ export function keyboardAction(ev, scope = {}) {
   if (ev.key === 'f' || ev.key === 'F') return { action: 'fit', preventDefault: false };
 
   if (ev.key === 'Enter') {
-    return hasDraft
-      ? { action: 'finish-road', preventDefault: false }
-      : { action: 'none', preventDefault: false };
+    if (hasDraft) return { action: 'finish-road', preventDefault: false };
+    if (hasLineDraft) return { action: 'finish-line', preventDefault: false };
+    return { action: 'none', preventDefault: false };
   }
 
   // While a draft is open, Backspace removes the last draft point instead of

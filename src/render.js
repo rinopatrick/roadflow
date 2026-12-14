@@ -328,6 +328,7 @@ export class Renderer {
     // but always, because they ARE the walking gameplay, not decoration.
     if (state.pedestrians) {
       for (const ped of state.pedestrians.pedestrians.values()) this._drawPedestrian(ctx, ped, zoom);
+      if (state.transit) this._drawTransitStops(ctx, state, zoom);
     }
     // Bridge shadows fall on the ground pass before any deck draws.
     for (const edge of elevated) deckShadow(edge);
@@ -1085,6 +1086,29 @@ export class Renderer {
     ctx.arcTo(x, y + h, x, y, r);
     ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
+  }
+
+  /** Bus stops: a small sign post at the node, highlighted when it is in the line draft. */
+  _drawTransitStops(ctx, state, zoom) {
+    const transit = state.transit;
+    if (!transit?.stops?.size) { if (!state.lineDraft?.length) return; }
+    const drawn = new Set();
+    const draw = (nodeId, inDraft) => {
+      if (drawn.has(nodeId)) return;
+      drawn.add(nodeId);
+      const n = this.net?.nodes?.get(nodeId) ?? state.net?.nodes?.get?.(nodeId);
+      if (!n) return;
+      const r = Math.max(2.5, 4 * zoom);
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = inDraft ? '#ffb02e' : '#2e7dff';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, zoom);
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+    };
+    for (const id of transit?.stops ?? []) draw(id, state.lineDraft?.includes(id));
+    for (const id of state.lineDraft ?? []) draw(id, true);
   }
 
   _drawPedestrian(ctx, ped, zoom) {

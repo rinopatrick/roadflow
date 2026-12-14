@@ -20,7 +20,7 @@ const CY = 450;
 
 const EXPECTED_TOOLS = [
   'road', 'avenue', 'highway', 'roundabout', 'light',
-  'house', 'shop', 'factory', 'depot', 'park', 'bulldoze', 'select',
+  'house', 'shop', 'factory', 'depot', 'park', 'busstop', 'busline', 'bulldoze', 'select',
 ];
 const EXPECTED_SPEEDS = ['0', '1', '3', '8'];
 

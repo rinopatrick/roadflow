@@ -23,7 +23,9 @@ export const ICONS = {
   highway: `<rect x="2" y="6" width="20" height="12" rx="1.5"/><path d="M4 9h16M4 15h16"/>${MEDIAN}`,
   roundabout: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/>'
     + '<path d="M14.6 4.8l2.2 1.4-2.2 1.4"/>',
-  light: '<rect x="8.5" y="3" width="7" height="15" rx="2"/><path d="M12 18v3"/>'
+  light: '<rect x="8.5" y="3" width="7" height="15" rx="2"/><path d="M12 18v3"/>',
+  busstop: '<rect x="5" y="4" width="14" height="12" rx="2.5"/><path d="M5 10h14M8 20v-4m8 4v-4"/><circle cx="8.5" cy="13" r="1"/><circle cx="15.5" cy="13" r="1"/>',
+  transit: '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3.5 2"/>'
     + '<circle cx="12" cy="6.5" r="1"/><circle cx="12" cy="10.5" r="1"/><circle cx="12" cy="14.5" r="1"/>',
   house: '<path d="M3.5 11.5L12 4.5l8.5 7"/><path d="M5.5 10.5v9h13v-9"/>'
     + '<path d="M10 19.5v-4.5h4v4.5"/>',

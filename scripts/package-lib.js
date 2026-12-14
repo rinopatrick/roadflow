@@ -73,6 +73,7 @@ export const PACKAGE_ALLOWLIST = [
   'src/ui/toolbar.js',
   'src/uiTokens.js',
   'src/pedestrians.js',
+  'src/transitService.js',
   'src/walking.js',
   'src/worldCommands.js',
   'src/worldSnapshot.js',

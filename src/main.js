@@ -55,7 +55,8 @@ let scenarioSession = null;
 let ids = createIdSource();   // world-owned ID source (deterministic, collision-free)
 let speed = 1;
 let currentDifficulty = 'normal';
-let draft = [];            // road draft control points (raw, unsnapped)
+let draft = [];
+let lineDraft = []; // node ids clicked in order for a new bus line            // road draft control points (raw, unsnapped)
 let draftRecord = null;    // the evaluated record the preview and commit share
 let snapDisabled = false;  // Alt held: no snapping
 let angleSnap = false;     // Shift held: angle snap to 15 degrees
@@ -566,6 +567,8 @@ function handlePrimary(wx, wy) {
     case 'roundabout': placeRoundabout(wx, wy); break;
     case 'light': placeLight(wx, wy); break;
     case 'house': case 'shop': case 'factory': case 'depot': case 'park': placeBuilding(ui.activeTool, wx, wy); break;
+    case 'busstop': toggleBusStop(wx, wy); break;
+    case 'busline': clickLineStop(wx, wy); break;
     case 'bulldoze': bulldoze(wx, wy); break;
     case 'select': select(wx, wy); break;
   }
@@ -574,6 +577,42 @@ function handlePrimary(wx, wy) {
 function roadClass() {
   const t = ui.activeTool;
   return t === 'avenue' ? 'avenue' : t === 'highway' ? 'highway' : 'street';
+}
+
+function nearestStopNode(wx, wy) {
+  const n = net._snapNode(wx, wy);
+  if (!n) return null;
+  const d = Math.hypot(n.x - wx, n.y - wy);
+  return d <= 20 ? n : null;
+}
+
+function toggleBusStop(wx, wy) {
+  const n = nearestStopNode(wx, wy);
+  if (!n) { toast('Bus stops go on road junctions and endpoints.', 'warn'); return; }
+  const placed = services.transit.toggleStop(n.id);
+  sfx.place();
+  toast(placed ? 'Bus stop placed — now click stops in order with the Bus line tool.'
+               : 'Bus stop removed.');
+}
+
+function clickLineStop(wx, wy) {
+  const n = nearestStopNode(wx, wy);
+  if (!n || !services.transit.stops.has(n.id)) {
+    toast('Click a placed bus stop (use the Bus stop tool first).', 'warn');
+    return;
+  }
+  if (lineDraft[lineDraft.length - 1] === n.id) return; // double-click guard
+  lineDraft.push(n.id);
+  sfx.road();
+}
+
+function finishLine() {
+  if (lineDraft.length < 2) { lineDraft = []; return; }
+  const result = services.transit.createLine({ stops: [...lineDraft], headway: 60, buses: 2 });
+  if (!result.ok) { toast(result.reason ?? 'the line cannot run there', 'warn'); return; }
+  sfx.place();
+  toast(`Bus line running: ${lineDraft.length} stops, a bus every 60s.`);
+  lineDraft = [];
 }
 
 function finishRoad() {
@@ -898,6 +937,7 @@ window.addEventListener('keydown', (e) => {
     dialog: ui.dialog,
     panel: ui.openPanel,
     hasDraft: draft.length >= 2,
+    hasLineDraft: lineDraft.length >= 2,
   });
   if (result.preventDefault) e.preventDefault();
 
@@ -910,6 +950,7 @@ window.addEventListener('keydown', (e) => {
     case 'escape': escape(); return;
     case 'fit': fitCity(); return;
     case 'finish-road': finishRoad(); return;
+    case 'finish-line': finishLine(); return;
     case 'toggle-speed': setSpeed(speed === 0 ? 1 : 0); return;
     case 'draft-back':
       // Only while drawing, and never below one point.
@@ -932,6 +973,7 @@ window.addEventListener('keydown', (e) => {
 
 /** Escape cancels the innermost thing that is open, and nothing else. */
 function escape() {
+  if (lineDraft.length) { lineDraft = []; }
   if (ui.dialog) { closeHelp(); return; }
   if (ui.openPanel === 'menu' || ui.openPanel === 'scenario') { showPanel(null); return; }
   if (draft.length) { draft = []; draftRecord = null; cursor.hide(); return; }
@@ -1062,6 +1104,7 @@ const clock = createSimulationClock((dt) => {
 let lastT = performance.now();
 
 function loop(now) {
+  refreshTransitPanel(now);
   const wallSeconds = (now - lastT) / 1000;
   lastT = now;
 
@@ -1075,6 +1118,8 @@ function loop(now) {
   renderer.draw({
     net, traffic, eco, terrain,
     pedestrians: services?.world?.pedestrians ?? null,
+    transit: services?.transit ?? null,
+    lineDraft,
     preview: draft,
     draftRecord,
     mouseWorld,
@@ -1122,6 +1167,11 @@ function boot() {
 
   mountIcons();
   dock = buildToolbar({ describeTool });
+  // Transit panel: every line's load and waiting counts, always live (S05).
+  const transitPanel = document.createElement('div');
+  transitPanel.id = 'transitPanel';
+  transitPanel.setAttribute('aria-live', 'off');
+  document.body.appendChild(transitPanel);
   setTool('road');
   uiReady = true;
 
@@ -1218,3 +1268,32 @@ function boot() {
 
 boot();
 
+
+
+let transitPanelAt = 0;
+function refreshTransitPanel(now) {
+  const el = document.getElementById('transitPanel');
+  if (!el || !services?.transit) return;
+  if (now - transitPanelAt < 1000) return;
+  transitPanelAt = now;
+  const lines = [...services.transit.lines.values()];
+  if (!lines.length) { el.innerHTML = ''; el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.innerHTML = '<h3>Transit</h3>' + lines.map((line, i) => {
+    const waiting = line.stops.reduce((n, id) => n + line.queueAt(id).length, 0);
+    const onboard = [...line.onboard.values()].reduce((n, list) => n + list.length, 0);
+    const buses = [...(services.transit.traffic?.cars?.values() ?? [])]
+      .filter(c => c.lineId === line.id).length;
+    return `<div class="transit-line" data-line="${line.id}">` +
+      `<span>Line ${i + 1} · ${line.stops.length} stops · ${buses} buses</span>` +
+      `<span class="transit-load">${onboard} riding · ${waiting} waiting</span>` +
+      `<button type="button" class="transit-remove" data-remove-line="${line.id}" aria-label="remove line">×</button>` +
+      `</div>`;
+  }).join('');
+}
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('[data-remove-line]');
+  if (!btn || !services?.transit) return;
+  services.transit.removeLine(btn.dataset.removeLine);
+  toast('Bus line removed.');
+});

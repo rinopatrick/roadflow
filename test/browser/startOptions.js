@@ -60,6 +60,8 @@ test('first-connection scenario starts from the real menu and completes through 
   await page.waitForFunction(() => !document.getElementById('help').classList.contains('open'), null, { timeout: 5000 });
   await page.click('#menubtn');
   await page.click('#btnScenario');
+  // The menu opens the picker (issue #8); the scenario starts from its entry.
+  await page.click('#scenariopop [data-scenario="first-connection"]');
   await page.waitForFunction(() => window.__rf.world.scenario?.id === 'first-connection'
     && window.__rf.world.scenario.status === 'active', null, { timeout: 5000 });
   assert.equal(await page.evaluate(() => window.__rf.state.eco.buildings.size), 1,
