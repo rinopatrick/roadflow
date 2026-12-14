@@ -19,6 +19,7 @@ export function initMenu(handlers) {
   const menuBtn = document.getElementById('menubtn');
   const popover = document.getElementById('menupop');
   const scenariopop = document.getElementById('scenariopop');
+  const experimentpop = document.getElementById('experimentpop');
   const soundBtn = document.getElementById('soundbtn');
   const help = document.getElementById('help');
   const importInput = document.getElementById('importfile');
@@ -28,6 +29,7 @@ export function initMenu(handlers) {
     const open = state.openPanel === 'menu';
     popover.hidden = !open;
     scenariopop.hidden = state.openPanel !== 'scenario';
+    experimentpop.hidden = state.openPanel !== 'experiment';
     menuBtn.setAttribute('aria-expanded', String(open));
     help.classList.toggle('open', state.dialog === 'help');
   };
@@ -85,9 +87,10 @@ export function initMenu(handlers) {
 
   // Clicking away closes the popover, the way a menu is expected to behave.
   document.addEventListener('pointerdown', (e) => {
-    if (ui.openPanel !== 'menu' && ui.openPanel !== 'scenario') return;
+    if (ui.openPanel !== 'menu' && ui.openPanel !== 'scenario' && ui.openPanel !== 'experiment') return;
     if (popover.contains(e.target) || menuBtn.contains(e.target)) return;
     if (scenariopop.contains(e.target)) return;
+    if (experimentpop.contains(e.target)) return;
     showPanel(null);
   });
 

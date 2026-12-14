@@ -58,10 +58,18 @@
         <button class="menu-btn" id="btnImport" data-icon="importFile">Import city…</button>
         <button class="menu-btn" id="btnRecover" hidden title="Restore the previous save">Recover</button>
         <button class="menu-btn" id="btnScenario">Scenarios…</button>
+        <button class="menu-btn" id="btnExperiment">Experiment…</button>
         <button class="menu-btn" id="btnNew">New map</button>
         <button class="menu-btn" id="btnHelp" data-icon="help" aria-label="Help" title="Controls and keys"></button>
       </div>
       <div id="scenariopop" role="menu" aria-label="Scenarios" hidden></div>
+      <div id="experimentpop" role="dialog" aria-label="Experiment" hidden>
+        <div class="exp-row" id="expStatus">No baseline yet — snapshot the current city, change it, then compare.</div>
+        <button class="menu-btn" id="expBaseline">Snapshot baseline</button>
+        <button class="menu-btn" id="expRun" disabled>Run comparison</button>
+        <button class="menu-btn" id="expCopy" disabled>Copy summary</button>
+        <pre id="expResult" hidden></pre>
+      </div>
     </div>
   </div>
 

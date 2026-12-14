@@ -45,6 +45,8 @@ import { initLayers } from './ui/layers.js';
 import { loadScenarioWorld, updateScenarioSession } from './scenarios.js';
 import { SCENARIOS } from './content/scenarios.js';
 import { validateScenario } from './scenarios.js';
+import { synthesizeTrace, runExperiment, summaryText } from './experimentRunner.js';
+import { serializeWorld } from './worldSnapshot.js';
 
 const canvas = document.getElementById('game');
 const renderer = new Renderer(canvas);
@@ -309,6 +311,65 @@ function openScenarioPicker() {
   // Visibility itself is owned by the panel controller (menu.js sync) — here
   // we only fill content and ask for the panel.
   showPanel('scenario');
+}
+
+// ---------- experiments (issue #7) ----------
+let experimentBaseline = null; // frozen snapshot data of the 'before' city
+let experimentReport = null;
+
+function openExperimentPanel() {
+  showPanel('experiment');
+}
+
+function wireExperiment() {
+  const status = document.getElementById('expStatus');
+  const runBtn = document.getElementById('expRun');
+  const copyBtn = document.getElementById('expCopy');
+  const result = document.getElementById('expResult');
+  document.getElementById('btnExperiment')?.addEventListener('click', openExperimentPanel);
+  document.getElementById('expBaseline')?.addEventListener('click', () => {
+    experimentBaseline = serializeWorld(getWorld());
+    experimentReport = null;
+    runBtn.disabled = false;
+    copyBtn.disabled = true;
+    result.hidden = true;
+    status.textContent = 'Baseline frozen. Now change the city — roads, signals, lines — then run the comparison.';
+    toast('Experiment baseline snapshotted — the live city is untouched.');
+  });
+  runBtn?.addEventListener('click', () => {
+    if (!experimentBaseline) return;
+    status.textContent = 'Running both sides headless on the same demand trace…';
+    runBtn.disabled = true;
+    // Yield a frame so the status paints before the synchronous runs.
+    setTimeout(() => {
+      try {
+        const seconds = 300;
+        const afterData = serializeWorld(getWorld());
+        const world = getWorld();
+        const trace = synthesizeTrace(world, { seconds, seed: world.seed ?? 7 });
+        experimentReport = runExperiment(experimentBaseline, afterData, trace, seconds);
+        const text = summaryText(experimentReport, { seconds });
+        result.textContent = text;
+        result.hidden = false;
+        copyBtn.disabled = false;
+        status.textContent = 'Paired comparison — same trace, same duration, both headless.';
+      } catch (err) {
+        status.textContent = `comparison failed: ${err.message}`;
+      }
+      runBtn.disabled = false;
+    }, 30);
+  });
+  copyBtn?.addEventListener('click', async () => {
+    if (!experimentReport) return;
+    const text = summaryText(experimentReport, { seconds: 300 });
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Experiment summary copied.');
+    } catch {
+      // Clipboard API can refuse without a gesture chain; the <pre> stays selectable.
+      toast('Copy refused — select the summary text manually.', 'warn');
+    }
+  });
 }
 
 // ---------- inventory and progression ----------
@@ -1167,6 +1228,7 @@ function boot() {
 
   mountIcons();
   dock = buildToolbar({ describeTool });
+  wireExperiment();
   // Transit panel: every line's load and waiting counts, always live (S05).
   const transitPanel = document.createElement('div');
   transitPanel.id = 'transitPanel';
