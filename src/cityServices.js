@@ -4,7 +4,9 @@ import { DemandManager } from './demand.js';
 import { Logistics } from './logistics.js';
 import { Environment } from './environment.js';
 import { rushMultiplier } from './events.js';
-import { findPath } from './pathfinding.js';
+import { findPath, pathToSteps } from './pathfinding.js';
+import { PedestrianSim } from './pedestrians.js';
+import { sidewalkFor, WALK } from './walking.js';
 import { rulesFor } from './rules.js';
 
 export class CityServices {
@@ -21,6 +23,19 @@ export class CityServices {
     this.waitingFreight = [];
     eco.environment = this.environment;
     this._syncLogisticsBuildings();
+    // Pedestrians live on the world beside traffic (issue #6). Construction is
+    // idempotent so both fresh games and hydration converge on one sim.
+    if (!world.pedestrians) world.pedestrians = new PedestrianSim(world.net, { rng: eco.rng });
+    this._bindPedestrians();
+  }
+
+  _bindPedestrians() {
+    const peds = this.world.pedestrians;
+    peds.onArrive = (pedId) => this.completeJourney(pedId);
+    peds.onCancel = (pedId) => {
+      const j = this.demand.journeyForVehicle(pedId);
+      if (j) this.demand.cancel(j.id, 'routeDestroyed');
+    };
   }
 
   restore(data = {}) {
@@ -28,6 +43,9 @@ export class CityServices {
     this.logistics = Logistics.fromJSON(Object.fromEntries(this.logistics.buildings), data.logistics ?? {});
     this._syncLogisticsBuildings();
     this.bindVehicles();
+    if (!this.world.pedestrians) this.world.pedestrians = new PedestrianSim(this.world.net, { rng: this.world.eco.rng });
+    this.world.pedestrians.fromJSON(data.pedestrians ?? {});
+    this._bindPedestrians();
   }
 
   bindVehicles() {
@@ -56,6 +74,7 @@ export class CityServices {
     return {
       demand: this.demand.toJSON(),
       logistics: this.logistics.toJSON(),
+      pedestrians: this.world.pedestrians?.toJSON() ?? null,
     };
   }
 
@@ -97,6 +116,7 @@ export class CityServices {
     this.environment.update(dt);
     this.logistics.update(dt);
     this._generateDemand(dt);
+    this.world.pedestrians?.update(dt, traffic.time);
     this.demand.dispatchAll((from, to, journey) => this._spawnJourneyVehicle(from, to, journey), traffic.time);
     this.demand.expire(traffic.time, rules.serviceDeadline);
     this._dispatchFreight();
@@ -149,9 +169,41 @@ export class CityServices {
     }
   }
 
+  /**
+   * Mode choice (issue #6): walk when a sidewalk-viable path exists AND the
+   * walking time fits inside the service deadline with margin — a walker who
+   * cannot arrive before their own patience runs out is a car trip honestly.
+   * Falls back to a car whenever the pedestrian spawn refuses.
+   */
+  _chooseJourneyMode(from, to) {
+    const path = findPath(this.world.net, from, to);
+    if (!path) return 'drive';
+    const steps = pathToSteps(this.world.net, path.nodes);
+    if (!steps) return 'drive';
+    let dist = 0;
+    for (const st of steps) {
+      const edge = this.world.net.edges.get(st.edgeId);
+      if (!edge || !sidewalkFor(edge)) return 'drive';
+      dist += edge.total;
+    }
+    const walkTime = dist / WALK.speed;
+    // Half the deadline, not most of it: expiry measures from request time and
+    // includes pending+retry delays, so a walker needs real margin. Walking is
+    // for genuinely short trips — anything longer is honestly a car journey.
+    return walkTime <= this.rules().serviceDeadline * 0.5 ? 'walk' : 'drive';
+  }
+
   _spawnJourneyVehicle(from, to, journey) {
+    if (this._chooseJourneyMode(from, to) === 'walk') {
+      const ped = this.world.pedestrians.spawn(from, to, journey);
+      if (ped) {
+        journey.mode = 'walk';
+        return ped;
+      }
+    }
     const car = this.world.traffic.spawn(from, to);
     if (!car) return null;
+    journey.mode = 'drive';
     car.purpose = journey.kind;
     car.homeId = journey.origin;
     car.destId = journey.destination;

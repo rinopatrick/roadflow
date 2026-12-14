@@ -62,9 +62,9 @@ export function menuHandlers(ctx) {
       sfx.click();
     },
     onScenario: () => {
-      ctx.startFirstScenario();
-      ctx.clearHistory();
-      ctx.updateHistoryButtons();
+      // Opens the picker; starting a scenario happens inside it, since the
+      // player chooses which one (issue #8).
+      ctx.openScenarioPicker();
       sfx.click();
     },
     onNewMap: () => {

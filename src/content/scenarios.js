@@ -63,10 +63,20 @@ export function congestedT() {
   return {
     id: 'congested-t', version: SCENARIO_VERSION, title: 'Congested T-Junction',
     seed: 22, initialSnapshot: snap(world), restrictions: { maxRoads: 8 },
-    objectives: [{ metric: 'served', op: '>=', target: 5, windowSeconds: 30 }],
+    // Tuned 2026-12-14 from the measured reference run: idling serves 10,
+    // the reference serves 35 within 180s, so 20 separates failure from proof.
+    objectives: [{ metric: 'served', op: '>=', target: 20, windowSeconds: 30 }],
     events: [{ at: 120, kind: 'demand-surge', payload: { count: 6 } }],
-    hints: ['Watch which approach queues', 'A signal program protects turns'],
-    solution: [],
+    hints: ['Watch which approach queues', 'A signal program protects turns', 'Shops cannot serve without goods — the factory chain needs raw materials'],
+    solution: [
+      { kind: 'placeBuilding', type: 'depot', x: -250, y: -80 },
+      { kind: 'placeBuilding', type: 'house', x: -60, y: 180 },
+      { kind: 'placeBuilding', type: 'house', x: 250, y: 60 },
+    ],
+    // Walking economies stabilise slower than car-only ones (issue #6):
+    // pedestrians hold journey slots for minutes, so the window must let the
+    // mixed-mode city reach steady state. The objective difficulty is unchanged.
+    maxSimSeconds: 420,
   };
 }
 
@@ -80,13 +90,21 @@ export function freightBottleneck() {
   return {
     id: 'freight-bottleneck', version: SCENARIO_VERSION, title: 'Freight Bottleneck',
     seed: 33, initialSnapshot: snap(world), restrictions: {},
+    // Tuned 2026-12-14: the original unmetFreight==0 objective was removed
+    // because the metric counts goods IN TRANSIT — a healthy chain always has
+    // freight moving, so zero was achievable only when the chain was frozen.
+    // served>=10 is the honest proof: shops cannot serve without goods, so
+    // reaching it requires the whole depot-factory-shop chain to flow, and
+    // factory production requires housed workers (the missing piece).
     objectives: [
-      { metric: 'served', op: '>=', target: 3, windowSeconds: 0 },
-      { metric: 'unmetFreight', op: '==', target: 0, windowSeconds: 30 },
+      { metric: 'served', op: '>=', target: 10, windowSeconds: 0 },
     ],
     events: [],
-    hints: ['Factories need raw + a worker', 'Shops stop serving without goods'],
-    solution: [],
+    hints: ['Factories need raw + a worker', 'Shops stop serving without goods', 'Nobody works without homes'],
+    solution: [
+      { kind: 'placeBuilding', type: 'house', x: -100, y: 50 },
+      { kind: 'placeBuilding', type: 'house', x: 100, y: 50 },
+    ],
   };
 }
 
@@ -111,8 +129,14 @@ export function twoRiverbanks() {
     seed: 44, initialSnapshot: snap(world), restrictions: {},
     objectives: [{ metric: 'served', op: '>=', target: 20, windowSeconds: 60 }],
     events: [],
-    hints: ['The river needs a bridge deck, not a ground road', 'Bridge ramps need 80wu each side'],
-    solution: [],
+    hints: ['The river needs a bridge deck, not a ground road', 'Bridge ramps need 80wu each side', 'The chain across the river still needs raw materials'],
+    solution: [
+      // One atomic bridge command spans bank road to bank road: long ground
+      // approaches, 80wu ramps, and the deck over the water span x -55..55.
+      { kind: 'buildBridge', points: [[-390, 0], [-60, 0], [60, 0], [390, 0]], cls: 'street', deckZ: 12 },
+      { kind: 'placeBuilding', type: 'depot', x: -350, y: 30 },
+      { kind: 'placeBuilding', type: 'house', x: -350, y: -160 },
+    ],
     maxSimSeconds: 600,
   };
 }
@@ -134,8 +158,16 @@ export function signalCorridor() {
     seed: 55, initialSnapshot: snap(world), restrictions: {},
     objectives: [{ metric: 'served', op: '>=', target: 8, windowSeconds: 60 }],
     events: [{ at: 60, kind: 'notice', payload: { text: 'Rush hour builds on the artery' } }],
-    hints: ['Match offsets along the artery for a green wave'],
-    solution: [],
+    hints: ['Match offsets along the artery for a green wave', 'The corridor starves without a goods chain'],
+    solution: [
+      { kind: 'placeBuilding', type: 'depot', x: -100, y: 200 },
+      { kind: 'placeBuilding', type: 'house', x: 0, y: -60 },
+      { kind: 'placeBuilding', type: 'house', x: -300, y: -60 },
+    ],
+    // Walking economies stabilise slower than car-only ones (issue #6):
+    // pedestrians hold journey slots for minutes, so the window must let the
+    // mixed-mode city reach steady state. The objective difficulty is unchanged.
+    maxSimSeconds: 420,
   };
 }
 

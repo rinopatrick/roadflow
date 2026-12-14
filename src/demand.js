@@ -192,6 +192,7 @@ export class DemandManager {
         state: j.state, vehicleId: j.vehicleId, retries: j.retries,
         createdAt: j.createdAt, cancellationReason: j.cancellationReason,
         nextRetryAt: j.nextRetryAt ?? 0,
+        mode: j.mode ?? null,
       })),
       reservations: Object.fromEntries(this.reservations),
       cancelled: this.cancelled,
@@ -219,6 +220,7 @@ export class DemandManager {
         cancellationReason: raw.cancellationReason ?? null,
         cancelReason: raw.cancellationReason ?? null,
         nextRetryAt: Number.isFinite(raw.nextRetryAt) ? raw.nextRetryAt : 0,
+        mode: raw.mode === 'walk' || raw.mode === 'drive' ? raw.mode : null,
       };
       d.journeys.set(j.id, j);
       if (j.state === 'active' && j.vehicleId != null) d._vehicleJourney.set(j.vehicleId, j.id);

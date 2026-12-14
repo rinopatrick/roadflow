@@ -324,6 +324,11 @@ export class Renderer {
         if (carRenderLayer(car, net) === 'ground') this._drawCar(ctx, car, zoom);
       }
     }
+    // Pedestrians (issue #6) walk the sidewalks at ground level; drawn small
+    // but always, because they ARE the walking gameplay, not decoration.
+    if (state.pedestrians) {
+      for (const ped of state.pedestrians.pedestrians.values()) this._drawPedestrian(ctx, ped, zoom);
+    }
     // Bridge shadows fall on the ground pass before any deck draws.
     for (const edge of elevated) deckShadow(edge);
     for (const edge of elevated) this._drawEdgeCasing(ctx, edge, zoom);
@@ -1080,6 +1085,36 @@ export class Renderer {
     ctx.arcTo(x, y + h, x, y, r);
     ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
+  }
+
+  _drawPedestrian(ctx, ped, zoom) {
+    const [x, y] = this.worldToScreen(ped.x, ped.y);
+    // A person is small: head+body read as one dot with a shadow. Below a
+    // minimum screen size they collapse to a plain dot instead of disappearing
+    // — walking must stay visible at city zoom or it is not gameplay.
+    const r = Math.max(1.1, 0.9 * zoom);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(0,0,0,0.14)';
+    ctx.beginPath();
+    ctx.ellipse(0.5 * zoom, 0.7 * zoom, r * 0.9, r * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // body: warm coat colour varied per pedestrian so crowds do not clone
+    const hue = (parseInt(ped.id.slice(1), 10) * 47) % 360;
+    ctx.fillStyle = `hsl(${hue},45%,42%)`;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    // head, slightly forward along the walking direction
+    if (zoom > 0.8) {
+      const hx = Math.cos(ped.heading) * r * 0.55;
+      const hy = Math.sin(ped.heading) * r * 0.55;
+      ctx.fillStyle = 'hsl(35,40%,72%)';
+      ctx.beginPath();
+      ctx.arc(hx, hy, r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   _drawCar(ctx, car, zoom, style = {}) {

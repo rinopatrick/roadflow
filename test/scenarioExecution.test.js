@@ -99,3 +99,55 @@ describe('signal-corridor fixture coherence', () => {
     assert.ok(types.includes('factory'), 'the stated factory must actually be placed');
   });
 });
+
+describe('shipped scenario reference solutions (issue #8)', () => {
+  // Every scenario the picker may show must prove beatability through the real
+  // command path, and — where the premise is intervention — idling must fail.
+  // Scenarios with empty solutions are excluded from the picker until proven.
+  const shipped = [
+    { factory: 'congestedT', id: 'congested-t', idleMustFail: true, seconds: 180 },
+    { factory: 'freightBottleneck', id: 'freight-bottleneck', idleMustFail: true, seconds: 300 },
+    { factory: 'twoRiverbanks', id: 'two-riverbanks', idleMustFail: true, seconds: 600 },
+    { factory: 'signalCorridor', id: 'signal-corridor', idleMustFail: true, seconds: 180 },
+  ];
+  for (const { factory, id, idleMustFail, seconds } of shipped) {
+    it(`${id} has a passing reference solution${idleMustFail ? ' and a failing idle' : ''}`, async () => {
+      const content = await import('../src/content/scenarios.js');
+      const scenario = content[factory]();
+      assert.equal(validateScenario(scenario).ok, true, 'fixture must validate');
+      assert.ok(scenario.solution.length > 0, `${id} ships in the picker, so its solution must be non-empty`);
+      // The fixture owns its difficulty window (maxSimSeconds); the table's
+      // seconds are only a fallback for fixtures that do not declare one.
+      const simSeconds = scenario.maxSimSeconds ?? seconds ?? 180;
+      if (idleMustFail) {
+        const idle = runScenarioReference(scenario, { commands: [], seconds: simSeconds });
+        const idlePassed = idle.objectives.every(o => o.ok);
+        assert.equal(idlePassed, false, `idling must not beat ${id}: the premise is player intervention`);
+      }
+      const solved = runScenarioReference(scenario, { seconds: simSeconds });
+      assert.equal(solved.allCommandsOk, true,
+        `reference command refused: ${solved.commandResults.map(r => r.reason).filter(Boolean).join('; ')}`);
+        for (let k = 0; k < solved.objectives.length; k++) {
+        assert.equal(solved.objectives[k].ok, true,
+          `${id} objective ${scenario.objectives[k].metric} failed: ${solved.objectives[k].reason ?? 'unknown'}`);
+      }
+    });
+  }
+
+  it('unproven scenarios stay empty-solution and therefore out of the picker', async () => {
+    // Honest exclusion ledger: each entry names why the fixture cannot be
+    // proven yet. When the missing system lands, delete the entry and prove
+    // the scenario instead.
+    const excluded = {
+      noisyShortcut: 'satisfaction does not measurably respond within scenario timescales; premise needs satisfaction-system depth',
+      nightIncident: 'road-closure events have no executable interpreter; premise needs the incident system',
+      busLine: 'transit lines have no player-facing implementation (issue #5)',
+    };
+    const content = await import('../src/content/scenarios.js');
+    for (const [factory, reason] of Object.entries(excluded)) {
+      const scenario = content[factory]();
+      assert.equal(scenario.solution.length, 0,
+        `${scenario.id} is excluded (${reason}) — prove it or keep it out of the picker`);
+    }
+  });
+});

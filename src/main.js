@@ -43,7 +43,8 @@ import { createHud } from './ui/hud.js';
 import { initMenu, openHelp, closeHelp } from './ui/menu.js';
 import { initLayers } from './ui/layers.js';
 import { loadScenarioWorld, updateScenarioSession } from './scenarios.js';
-import { firstConnection } from './content/scenarios.js';
+import { SCENARIOS } from './content/scenarios.js';
+import { validateScenario } from './scenarios.js';
 
 const canvas = document.getElementById('game');
 const renderer = new Renderer(canvas);
@@ -243,13 +244,70 @@ function loadFromSave({ source = 'manual' } = {}) {
   return true;
 }
 
-function startFirstScenario() {
-  const world = loadScenarioWorld(firstConnection());
+function startScenario(scenario) {
+  const world = loadScenarioWorld(scenario);
   world.settings = { ...world.settings, speed, audio: audioEnabled() };
   replaceWorld(world);
   history.clear();
   updateHistoryButtons();
-  toast('Scenario started — First Connection: serve one journey.');
+  toast(`Scenario started — ${scenario.title}: ${scenarioObjectiveText(scenario)}`);
+}
+
+/** Player-language one-liner for a scenario's win condition. */
+function scenarioObjectiveText(scenario) {
+  const labels = {
+    served: 'serve {target} journeys',
+    unmetFreight: 'keep no freight waiting',
+    trips: 'complete {target} trips',
+    level: 'reach level {target}',
+    satisfaction: 'hold satisfaction at {target}',
+    cancelled: 'keep cancellations at {target}',
+  };
+  const parts = scenario.objectives.map(o => (labels[o.metric] ?? `${o.metric} ${o.op} {target}`).replace('{target}', o.target));
+  return parts.join(' and ') + '.';
+}
+
+/**
+ * Picker entries: validated scenarios with a proven (non-empty, executed)
+ * reference solution only — issue #8 excludes unproven fixtures rather than
+ * advertising puzzles nobody has demonstrated can be won.
+ */
+export function provenScenarios() {
+  const out = [];
+  for (const make of SCENARIOS) {
+    const sc = make();
+    if (!validateScenario(sc).ok) continue;
+    if (!Array.isArray(sc.solution) || sc.solution.length === 0) continue;
+    out.push(sc);
+  }
+  return out;
+}
+
+function openScenarioPicker() {
+  const pop = document.getElementById('scenariopop');
+  if (!pop) return;
+  pop.innerHTML = '';
+  for (const sc of provenScenarios()) {
+    const btn = document.createElement('button');
+    btn.className = 'scenario-btn';
+    btn.setAttribute('data-scenario', sc.id);
+    btn.setAttribute('role', 'menuitem');
+    const title = document.createElement('span');
+    title.className = 'sc-title';
+    title.textContent = sc.title;
+    const objective = document.createElement('span');
+    objective.className = 'sc-objective';
+    objective.textContent = scenarioObjectiveText(sc);
+    btn.append(title, objective);
+    btn.addEventListener('click', () => {
+      showPanel(null);
+      startScenario(sc);
+    });
+    pop.append(btn);
+  }
+  // Visibility itself is owned by the panel controller (menu.js sync) — here
+  // we only fill content and ask for the panel.
+  showPanel('scenario');
 }
 
 // ---------- inventory and progression ----------
@@ -670,6 +728,25 @@ function openBuildingInspect(b) {
   const def = BUILDING_DEFS[b.type];
   const reachShop = b.type === 'house' ? !!eco.findDestination(b, 'shop') : '—';
   const reachWork = b.type === 'house' ? !!eco.findDestination(b, 'factory') : '—';
+  // Mode visibility (issue #6): active journeys from this building, by mode.
+  let modeRow = '';
+  if (services?.demand) {
+    let walk = 0, drive = 0, pending = 0;
+    for (const j of services.demand.journeys.values()) {
+      if (j.origin !== b.id && j.destination !== b.id) continue;
+      if (j.state === 'pending') { pending++; continue; }
+      if (j.state !== 'active') continue;
+      if (j.mode === 'walk') walk++;
+      else if (j.mode === 'drive') drive++;
+    }
+    if (walk + drive + pending > 0) {
+      const parts = [];
+      if (walk) parts.push(`${walk} walking`);
+      if (drive) parts.push(`${drive} driving`);
+      if (pending) parts.push(`${pending} waiting`);
+      modeRow = `<div class="row"><span>Trips</span><span class="v">${parts.join(', ')}</span></div>`;
+    }
+  }
   openInspect(def.label, `
         <div class="row"><span>Position</span><span class="v">${b.x.toFixed(0)}, ${b.y.toFixed(0)}</span></div>
         ${b.residents ? `<div class="row"><span>Residents</span><span class="v">${b.residents}</span></div>` : ''}
@@ -677,6 +754,7 @@ function openBuildingInspect(b) {
         ${b.type === 'house' ? `
           <div class="row"><span>Reach shop</span><span class="v">${reachShop ? 'Yes' : 'No'}</span></div>
           <div class="row"><span>Reach work</span><span class="v">${reachWork ? 'Yes' : 'No'}</span></div>` : ''}
+        ${modeRow}
       `, undefined, b.type);
 }
 
@@ -855,7 +933,7 @@ window.addEventListener('keydown', (e) => {
 /** Escape cancels the innermost thing that is open, and nothing else. */
 function escape() {
   if (ui.dialog) { closeHelp(); return; }
-  if (ui.openPanel === 'menu') { showPanel(null); return; }
+  if (ui.openPanel === 'menu' || ui.openPanel === 'scenario') { showPanel(null); return; }
   if (draft.length) { draft = []; draftRecord = null; cursor.hide(); return; }
   if (inspectOpen()) { closeInspect(); return; }
   // Otherwise keep the current tool — deliberate: Esc no longer jumps to Select.
@@ -996,6 +1074,7 @@ function loop(now) {
 
   renderer.draw({
     net, traffic, eco, terrain,
+    pedestrians: services?.world?.pedestrians ?? null,
     preview: draft,
     draftRecord,
     mouseWorld,
@@ -1077,7 +1156,7 @@ function boot() {
   // DOM bindings: menu/toolbar, template panel, start screen.
   // ctx is the only bridge — no world logic leaves main.js.
   const ctx = {
-    getWorld, replaceWorld, newGame, loadFromSave, runCommand, undo, redo, startFirstScenario,
+    getWorld, replaceWorld, newGame, loadFromSave, runCommand, undo, redo, openScenarioPicker,
     fitCity, updateHistoryButtons, updateTutorial,
     setSpeed, applyAudio,
     isSoundEnabled: () => audioEnabled(),
