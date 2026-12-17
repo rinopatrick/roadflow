@@ -1189,7 +1189,7 @@ export class RoadNetwork {
   toJSON() {
     return {
       nodes: [...this.nodes.values()].map(n => ({ id: n.id, x: n.x, y: n.y, z: n.z ?? 0, type: n.type, light: n.light, ...(n.signalProgram ? { signalProgram: n.signalProgram } : {}), buildingIds: n.buildingIds || [], drivewayFor: n.drivewayFor || null, isRing: n.isRing || false })),
-      edges: [...this.edges.values()].map(e => ({ id: e.id, a: e.a, b: e.b, cls: e.cls, ...(e.profile ? { profile: e.profile } : {}), grade: e.grade ?? { kind: 'ground', za: 0, zb: 0 }, controls: e.controls, pts: e.pts, driveways: e.driveways, ring: e.ring || false, oneway: e.oneway || false })),
+      edges: [...this.edges.values()].map(e => ({ id: e.id, a: e.a, b: e.b, cls: e.cls, ...(e.profile ? { profile: e.profile } : {}), grade: e.grade ?? { kind: 'ground', za: 0, zb: 0 }, controls: e.controls, pts: e.pts, driveways: e.driveways, ring: e.ring || false, oneway: e.oneway || false, ...(e.closed ? { closed: true } : {}) })),
     };
   }
 
@@ -1203,7 +1203,7 @@ export class RoadNetwork {
     }
     for (const e of data.edges) {
       net.ids?.reserve(e.id);
-      const edge = { id: e.id, a: e.a, b: e.b, cls: e.cls, ...(e.profile ? { profile: { ...e.profile } } : {}), grade: e.grade ? { ...e.grade } : { kind: 'ground', za: 0, zb: 0 }, controls: e.controls, pts: null, cum: null, total: 0, segIdx: null, driveways: e.driveways || [], ring: e.ring || false, oneway: e.oneway || false };
+      const edge = { id: e.id, a: e.a, b: e.b, cls: e.cls, ...(e.profile ? { profile: { ...e.profile } } : {}), grade: e.grade ? { ...e.grade } : { kind: 'ground', za: 0, zb: 0 }, controls: e.controls, pts: null, cum: null, total: 0, segIdx: null, driveways: e.driveways || [], ring: e.ring || false, oneway: e.oneway || false, ...(e.closed ? { closed: true } : {}) };
       net.edges.set(edge.id, edge);
       net.nodes.get(e.a)?.edges.add(e.id);
       net.nodes.get(e.b)?.edges.add(e.id);

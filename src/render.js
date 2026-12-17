@@ -317,6 +317,11 @@ export class Renderer {
     for (const edge of ground) this._drawEdgeFill(ctx, edge, zoom);
     this._drawJunctionFill(ctx, net, zoom);
     for (const edge of ground) this._drawEdgeMarkings(ctx, edge, net, zoom);
+    // Incident closures: hazard-striped barricade bands across closed edges —
+    // a closure the player cannot see would be an unfair invisible wall.
+    for (const edge of net.edges.values()) {
+      if (edge.closed) this._drawClosureBarricade(ctx, edge, zoom);
+    }
     // Lower traffic belongs below a deck: a ground car must never paint over
     // the bridge it is passing under.
     if (traffic) {
@@ -525,6 +530,34 @@ export class Renderer {
    * Split out of the fill pass so a junction's pavement can never be painted
    * over a marking that was already drawn.
    */
+  /** Barricade stripes across a closed edge, perpendicular to its direction. */
+  _drawClosureBarricade(ctx, edge, zoom) {
+    if (!edge.pts || edge.pts.length < 2 || !(edge.total > 0)) return;
+    const mid = edge.total / 2;
+    // find the midpoint segment
+    let acc = 0, i = 0;
+    while (i < edge.pts.length - 2 && acc + Math.hypot(edge.pts[i+1][0]-edge.pts[i][0], edge.pts[i+1][1]-edge.pts[i][1]) < mid) {
+      acc += Math.hypot(edge.pts[i+1][0]-edge.pts[i][0], edge.pts[i+1][1]-edge.pts[i][1]); i++;
+    }
+    const [x1, y1] = edge.pts[i], [x2, y2] = edge.pts[i + 1];
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const cx = x1 + ux * (mid - acc), cy = y1 + uy * (mid - acc);
+    const w = Math.max(6, ((edge.profile?.laneWidth ?? 6) * ((edge.profile?.forward ?? 1) + (edge.profile?.backward ?? 1))) * 0.8);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(Math.atan2(uy, ux));
+    // perpendicular band: road direction is now +x, stripe bar runs across (+y)
+    ctx.fillStyle = '#c8352a';
+    ctx.fillRect(-2.5 * zoom, -w / 2 * zoom, 5 * zoom, w * zoom);
+    ctx.fillStyle = '#f4f0e6';
+    for (let y = -w / 2; y < w / 2; y += 6) {
+      ctx.fillRect(-2.5 * zoom, y * zoom, 5 * zoom, 3 * zoom);
+    }
+    ctx.restore();
+  }
+
   _drawEdgeMarkings(ctx, edge, net, zoom) {
     const pts = edge.pts;
     if (!pts || pts.length < 2) return;

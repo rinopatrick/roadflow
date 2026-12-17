@@ -200,7 +200,7 @@ export function runScenarioReference(scenario, {
   }
   const allCommandsOk = commandResults.length === commands.length && commandResults.every(r => r.ok);
 
-  const executableKinds = new Set(['notice', 'demand-surge']);
+  const executableKinds = new Set(['notice', 'demand-surge', 'road-closure']);
   const unsupportedEvents = (scenario.events ?? [])
     .filter(e => !executableKinds.has(e.kind))
     .map(e => `${e.kind} at ${e.at}`);
@@ -214,26 +214,9 @@ export function runScenarioReference(scenario, {
 
   const eventLedger = new Set();
   const appliedEvents = [];
-  let surgeCursor = 0;
-  const interpretEvent = (effect) => {
-    if (effect.kind === 'notice') return { ok: true };
-    if (effect.kind !== 'demand-surge') return { ok: false, reason: `unsupported event kind: ${effect.kind}` };
-    const count = effect.payload.count ?? 1;
-    if (!Number.isInteger(count) || count <= 0) return { ok: false, reason: 'demand-surge count must be a positive integer' };
-    const homes = [...world.eco.buildings.values()].filter(b => b.type === 'house');
-    if (!homes.length) return { ok: false, reason: 'demand-surge has no house origin' };
-    let admitted = 0;
-    for (let i = 0; i < count; i++) {
-      const origin = effect.payload.origin ?? homes[(surgeCursor + i) % homes.length].id;
-      const kind = world.eco.rng() < 0.45 ? 'shopping' : 'work';
-      const journey = world.services.demand.request({
-        kind, origin, now: world.traffic.time,
-      });
-      if (journey) admitted++;
-    }
-    surgeCursor += count;
-    return admitted > 0 ? { ok: true, admitted } : { ok: false, reason: 'no surge demand could be admitted' };
-  };
+  const runState = {};
+  const interpretEventBound = (effect) => interpretEvent(effect, world, runState);
+
 
   const since = scenario.objectives.map(() => null);
   const steps = Math.max(0, Math.ceil(seconds / step));
@@ -241,7 +224,7 @@ export function runScenarioReference(scenario, {
     world.traffic.update(step);
     world.services.update(step);
     for (const event of scenario.events ?? []) {
-      const applied = applyEvent(event, { time: world.traffic.time }, eventLedger, interpretEvent);
+      const applied = applyEvent(event, { time: world.traffic.time }, eventLedger, interpretEventBound);
       if (applied.applied) appliedEvents.push({ key: applied.key, kind: event.kind, effect: applied.effect, outcome: applied.outcome });
     }
     if (world.eco.pendingReturnCount > 0) {
@@ -262,3 +245,41 @@ export function runScenarioReference(scenario, {
   }));
   return { world, commandResults, allCommandsOk, objectives, state, appliedEvents, unsupportedEvents };
 }
+
+/** Executes one scenario event effect against a live world. Shared by the
+ *  reference executor and any live session runner — an event kind with no
+ *  interpreter fails explicitly rather than firing decoratively. */
+export function interpretEvent(effect, world, runState = {}) {
+  if (effect.kind === 'notice') return { ok: true };
+  if (effect.kind === 'road-closure') {
+    const net = world.net;
+    if (!net) return { ok: false, reason: 'road-closure needs a road network' };
+    let best = null, bestD = Infinity;
+    for (const edge of net.edges.values()) {
+      const a = net.nodes.get(edge.a), b = net.nodes.get(edge.b);
+      if (!a || !b) continue;
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const d = Math.hypot(mx - (effect.payload?.x ?? 0), my - (effect.payload?.y ?? 0));
+      if (d < bestD) { bestD = d; best = edge; }
+    }
+    if (!best) return { ok: false, reason: 'road-closure found no edge' };
+    best.closed = true;
+    return { ok: true };
+  }
+  if (effect.kind !== 'demand-surge') return { ok: false, reason: `unsupported event kind: ${effect.kind}` };
+  const count = effect.payload.count ?? 1;
+  if (!Number.isInteger(count) || count <= 0) return { ok: false, reason: 'demand-surge count must be a positive integer' };
+  const homes = [...world.eco.buildings.values()].filter(b => b.type === 'house');
+  if (!homes.length) return { ok: false, reason: 'demand-surge has no house origin' };
+  let admitted = 0;
+  for (let i = 0; i < count; i++) {
+    const origin = effect.payload.origin ?? homes[((runState.surgeCursor ?? 0) + i) % homes.length].id;
+    const kind = world.eco.rng() < 0.45 ? 'shopping' : 'work';
+    const journey = world.services.demand.request({
+      kind, origin, now: world.traffic.time,
+    });
+    if (journey) admitted++;
+  }
+  runState.surgeCursor = (runState.surgeCursor ?? 0) + count;
+  return admitted > 0 ? { ok: true, admitted } : { ok: false, reason: 'no surge demand could be admitted' };
+};

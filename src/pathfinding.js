@@ -44,7 +44,7 @@ export function findPath(net, fromId, toId) {
     const node = net.nodes.get(current);
     for (const eid of node.edges) {
       const edge = net.edges.get(eid);
-      if (!edge) continue;
+      if (!edge || edge.closed) continue;
       if (edge.oneway && edge.a !== current) continue; // one-way (roundabout ring)
       const next = edge.a === current ? edge.b : edge.a;
       if (closed.has(next)) continue;
@@ -98,7 +98,7 @@ export function findVehicleRoute(net, fromId, toId, options = {}) {
   if (fromId === toId) return null; // no vehicle for a zero-distance need
   if (!net.nodes.get(fromId) || !net.nodes.get(toId)) return null;
   const restrictions = options.restrictions ?? null;
-  const startVerts = outgoingLaneVerts(net, fromId);
+  const startVerts = outgoingLaneVerts(net, fromId).filter(v => !net.edges.get(v.edgeId)?.closed);
   if (!startVerts.length) return null;
   const goal = net.nodes.get(toId);
   const hVert = (v) => {
@@ -163,6 +163,7 @@ export function findVehicleRoute(net, fromId, toId, options = {}) {
       if (!vertOf.has(nk)) vertOf.set(nk, { ...c.to });
       const turnPenalty = c.turn === 'through' ? 0 : c.turn === 'right' ? 2 : 5;
       const edge = net.edges.get(c.to.edgeId);
+      if (edge?.closed) continue;
       const tentative = g.get(cur) + connectorTime(c) + turnPenalty + edgeTime(net, c.to, edge);
       if (tentative < (g.get(nk) ?? Infinity)) {
         g.set(nk, tentative);

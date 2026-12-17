@@ -110,6 +110,7 @@ describe('shipped scenario reference solutions (issue #8)', () => {
     { factory: 'twoRiverbanks', id: 'two-riverbanks', idleMustFail: true, seconds: 600 },
     { factory: 'signalCorridor', id: 'signal-corridor', idleMustFail: true, seconds: 180 },
     { factory: 'busLine', id: 'bus-line', idleMustFail: true, seconds: 360 },
+    { factory: 'nightIncident', id: 'night-incident', idleMustFail: true, seconds: 300 },
   ];
   for (const { factory, id, idleMustFail, seconds } of shipped) {
     it(`${id} has a passing reference solution${idleMustFail ? ' and a failing idle' : ''}`, async () => {
@@ -140,8 +141,15 @@ describe('shipped scenario reference solutions (issue #8)', () => {
     // proven yet. When the missing system lands, delete the entry and prove
     // the scenario instead.
     const excluded = {
-      noisyShortcut: 'satisfaction does not measurably respond within scenario timescales; premise needs satisfaction-system depth',
-      nightIncident: 'road-closure events have no executable interpreter; premise needs the incident system',
+      // Evidence (probe-verified): traffic at scenario scale is too sparse for
+      // noise to bind — 0-3 vehicles at any instant, noise pulses with a 58%
+      // duty cycle, and the env term is only 0.2 weight x 0.4 noise share of
+      // satisfaction, so even perfect rerouting/moving shifts satisfaction by
+      // ~0.014-0.028, far inside measurement noise. Worse, most traffic near
+      // homes is the residents' own, which no bypass can reroute. Making the
+      // premise real requires gameplay-level rebalance (demand density,
+      // dynamic congestion routing, or a stronger env weight), not scenario work.
+      noisyShortcut: 'noise impact on satisfaction is structurally too weak at scenario traffic densities (probe: 0.014-0.028 max shift); premise needs demand-density/env-weight rebalance, a gameplay decision',
     };
     const content = await import('../src/content/scenarios.js');
     for (const [factory, reason] of Object.entries(excluded)) {

@@ -143,6 +143,26 @@ export class TrafficSim {
 
   // Spawn a car from nodeId to nodeId. Returns Car or null.
   // S04.2: lane-level route with connectorIds; legacy node path as fallback.
+
+  /** Incident closure evasion: a vehicle that has not meaningfully entered a
+   *  closed edge replans from the junction behind it. Returns false when the
+   *  vehicle is stranded and dies honestly. */
+  _evadeClosure(car, step) {
+    if (car.loop) return false;
+    const dest = car.route.steps[car.route.steps.length - 1].to;
+    const laneRoute = findVehicleRoute(this.net, step.from, dest);
+    let newSteps = laneRoute?.steps ?? null;
+    if (!newSteps) {
+      const path = findPath(this.net, step.from, dest);
+      newSteps = path ? pathToSteps(this.net, path.nodes) : null;
+      if (newSteps) for (const st of newSteps) st.lane = 0;
+    }
+    if (!newSteps || !newSteps.length) return false;
+    car.route.steps = [...car.route.steps.slice(0, car.step), ...newSteps];
+    car.s = 0;
+    return true;
+  }
+
   spawn(fromId, toId) {
     return this._spawnVehicle(fromId, toId, 'car', {}, { legacyFallback: true });
   }
@@ -334,6 +354,13 @@ export class TrafficSim {
       const maxTransitions = car.route.steps.length + 1;
       let transitions = 0;
 
+      // A closure that lands under a vehicle which has barely entered the
+      // edge catches it before it commits: still effectively at the junction.
+      if (!car.dead) {
+        const st0 = car.currentStep();
+        const e0 = st0 && net.edges.get(st0.edgeId);
+        if (e0?.closed && car.s < (car.length ?? CAR_LEN) && !this._evadeClosure(car, st0)) car.dead = true;
+      }
       while (!car.dead && transitions++ <= maxTransitions) {
         const st = car.currentStep();
         const edge = net.edges.get(st.edgeId);
@@ -360,9 +387,13 @@ export class TrafficSim {
           if (car.onArrive) car.onArrive(car);
           break;
         }
-        // Stop boundary inside the route: dwell when the node just reached
-        // is one of the line's stops.
+        // Incident closure: never enter a closed edge. Through-vehicles
+        // replan from the junction just reached; when no open route exists
+        // they are stranded honestly (same fate as a demolished road).
+        // Cyclic line buses cannot replan a stitched loop, so a closure
+        // across the line ends the run in service terms.
         const entered = car.route.steps[car.step];
+        if (entered && net.edges.get(entered.edgeId)?.closed && !this._evadeClosure(car, entered)) { car.dead = true; break; }
         if (car.loop && entered && car.stopNodes?.has(entered.from)) {
           car.dwellRemaining = car.dwell ?? 0;
         }

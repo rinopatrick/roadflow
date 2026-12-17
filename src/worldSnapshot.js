@@ -192,7 +192,7 @@ function cloneJsonValue(value) {
 }
 
 const NODE_KEYS = ['id', 'x', 'y', 'z', 'type', 'light', 'signalProgram', 'buildingIds', 'drivewayFor', 'isRing'];
-const EDGE_KEYS = ['id', 'a', 'b', 'cls', 'profile', 'grade', 'controls', 'pts', 'driveways', 'ring', 'oneway'];
+const EDGE_KEYS = ['id', 'a', 'b', 'cls', 'profile', 'grade', 'controls', 'pts', 'driveways', 'ring', 'oneway', 'closed'];
 const PROFILE_KEYS = ['forward', 'backward', 'laneWidth', 'medianWidth', 'shoulderWidth', 'speed', 'access'];
 const GRADE_KEYS = ['kind', 'za', 'zb'];
 const BUILDING_KEYS = [

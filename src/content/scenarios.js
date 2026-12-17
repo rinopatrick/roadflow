@@ -193,18 +193,35 @@ export function noisyShortcut() {
 /** 7. Night incident: lane closure on the artery, detour holds service. */
 export function nightIncident() {
   const world = baseWorld(77);
-  road(world, [[-300, 0], [300, 0]], 'avenue');
-  road(world, [[-300, 120], [300, 120]], 'street');
-  world.eco.place('house', -200, 50);
-  world.eco.place('house', 200, 50);
-  world.eco.place('shop', 0, -100);
+  road(world, [[-400, 0], [400, 0]], 'avenue');
+  road(world, [[-400, 150], [400, 150]], 'street');
+  world.eco.place('house', -300, 60);
+  world.eco.place('house', 300, 60);
+  world.eco.place('shop', 0, -80);
+  world.eco.place('depot', -350, -80);
+  world.eco.place('factory', 350, -80);
   return {
     id: 'night-incident', version: SCENARIO_VERSION, title: 'Night Incident',
     seed: 77, initialSnapshot: snap(world), restrictions: {},
-    objectives: [{ metric: 'served', op: '>=', target: 3, windowSeconds: 60 }],
-    events: [{ at: 60, kind: 'demand-surge', payload: { count: 2 } }],
+    // Repaired premise: the original fixture was hollow twice over — everyone
+    // walked (closures never bind pedestrians) and the shop had no supply
+    // chain, so demand died of noGoods regardless of routing. Now the economy
+    // works, trips are motorized beyond walking range, and the closure
+    // measurably halves throughput: idle 12 served, detour 17 (probe-verified).
+    objectives: [{ metric: 'served', op: '>=', target: 18, windowSeconds: 10 }],
+    maxSimSeconds: 300,
+    events: [
+      { at: 60, kind: 'demand-surge', payload: { count: 4 } },
+      // The incident: the west half of the artery closes at t=60. Traffic to
+      // and from the west end must detour — but the parallel street connects
+      // to nothing until the player joins it at the ends.
+      { at: 60, kind: 'road-closure', payload: { x: -150, y: 0 } },
+    ],
     hints: ['Close one lane, keep the parallel road flowing'],
-    solution: [],
+    solution: [
+      { kind: 'addRoad', controls: [[-400, 0], [-400, 150]], cls: 'street' },
+      { kind: 'addRoad', controls: [[400, 0], [400, 150]], cls: 'street' },
+    ],
   };
 }
 
