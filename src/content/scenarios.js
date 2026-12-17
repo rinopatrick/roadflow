@@ -218,10 +218,24 @@ export function busLine() {
   return {
     id: 'bus-line', version: SCENARIO_VERSION, title: 'Bus Line',
     seed: 88, initialSnapshot: snap(world), restrictions: {},
-    objectives: [{ metric: 'served', op: '>=', target: 4, windowSeconds: 60 }],
+    // Honest transit premise (repaired with the transit system itself): the
+    // generic served target passed while idling because driving always worked.
+    // The puzzle is now what it was always meant to prove — that the player
+    // can move people WITHOUT cars. transitServed counts only journeys that
+    // rode a bus, so idling scores zero forever.
+    objectives: [{ metric: 'transitServed', op: '>=', target: 4, windowSeconds: 20 }],
     events: [],
     hints: ['Stops on local roads; headway 60-120s'],
-    solution: [],
+    // Reference proof: stops at the three driveways (which happen to be the
+    // avenue junctions) plus one cyclic line. Reaches 4 transit completions
+    // around t=240s; the 360s budget leaves honest slack.
+    maxSimSeconds: 360,
+    solution: [
+      { kind: 'placeBusStop', nodeId: 'n4' },
+      { kind: 'placeBusStop', nodeId: 'n8' },
+      { kind: 'placeBusStop', nodeId: 'n12' },
+      { kind: 'createBusLine', stops: ['n4', 'n12', 'n8'], headway: 60, buses: 2 },
+    ],
   };
 }
 

@@ -113,6 +113,10 @@ export const COMMAND_KIND = {
   APPLY_TEMPLATE: 'applyTemplate',
   BUILD_BRIDGE: 'buildBridge',
   BUILD_TUNNEL: 'buildTunnel',
+  PLACE_BUS_STOP: 'placeBusStop',
+  REMOVE_BUS_STOP: 'removeBusStop',
+  CREATE_BUS_LINE: 'createBusLine',
+  REMOVE_BUS_LINE: 'removeBusLine',
 };
 
 /** Every kind the dispatcher recognises. */
@@ -388,6 +392,29 @@ const HANDLERS = {
     return { ok: true };
   },
 
+  [COMMAND_KIND.PLACE_BUS_STOP](world, cmd) {
+    const svc = world.services?.transit;
+    if (!svc) return fail('transit service unavailable');
+    const r = svc.addStop(cmd.nodeId);
+    return r.ok ? { ok: true } : fail(r.reason ?? 'stop refused');
+  },
+  [COMMAND_KIND.REMOVE_BUS_STOP](world, cmd) {
+    const svc = world.services?.transit;
+    if (!svc) return fail('transit service unavailable');
+    const r = svc.removeStop(cmd.nodeId);
+    return r.ok ? { ok: true } : fail(r.reason ?? 'removal refused');
+  },
+  [COMMAND_KIND.CREATE_BUS_LINE](world, cmd) {
+    const svc = world.services?.transit;
+    if (!svc) return fail('transit service unavailable');
+    const r = svc.createLine({ stops: cmd.stops ?? [], headway: cmd.headway ?? 60, buses: cmd.buses ?? 2 });
+    return r.ok ? { ok: true } : fail(r.reason ?? 'line refused');
+  },
+  [COMMAND_KIND.REMOVE_BUS_LINE](world, cmd) {
+    const svc = world.services?.transit;
+    if (!svc) return fail('transit service unavailable');
+    return svc.removeLine(cmd.lineId) ? { ok: true } : fail('no such line');
+  },
   [COMMAND_KIND.MAKE_ROUNDABOUT](world, cmd) {
     const n = world.net.nodes.get(cmd.nodeId);
     if (!n) return fail(`no junction with id ${cmd.nodeId}`);

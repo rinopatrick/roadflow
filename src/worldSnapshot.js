@@ -83,6 +83,12 @@ export function serializeWorld(world) {
     || (servicesJson.logistics?.nextShipment ?? 1) !== 1
     || Object.keys(servicesJson.demand?.reservations ?? {}).length > 0
     || Object.keys(servicesJson.logistics?.depotAcc ?? {}).length > 0
+    // Transit infrastructure is meaningful the moment one stop exists —
+    // before this, a city with stops but no active journeys silently lost
+    // its entire transit network on every save/undo snapshot.
+    || (servicesJson.transit?.stops?.length ?? 0) > 0
+    || (servicesJson.transit?.lines?.length ?? 0) > 0
+    || (servicesJson.pedestrians?.pedestrians?.length ?? 0) > 0
   );
 
   const data = {

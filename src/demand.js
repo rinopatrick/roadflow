@@ -35,6 +35,7 @@ export class DemandManager {
     this.cancelled = 0;
     this.reasons = {};
     this.completed = 0;
+    this.completedByMode = { walk: 0, drive: 0, transit: 0 };
     this._arriveHandlers = new Map(); // vehicleId -> fn
     this._vehicleJourney = new Map(); // vehicleId -> journeyId
     this._settled = new Set(); // journeyIds already completed
@@ -154,6 +155,7 @@ export class DemandManager {
     j.state = 'completed';
     this._settled.add(jid);
     this.completed++;
+    this.completedByMode[j.mode === 'walk' || j.mode === 'transit' ? j.mode : 'drive']++;
     this._reserve(j.destination, j.kind, -1);
     this._arriveHandlers.get(vehicleId)?.();
   }
@@ -199,6 +201,7 @@ export class DemandManager {
       cancelled: this.cancelled,
       reasons: { ...this.reasons },
       completed: this.completed,
+      completedByMode: { ...this.completedByMode },
     };
   }
 
@@ -234,6 +237,11 @@ export class DemandManager {
       }
     }
     d.cancelled = Number.isInteger(data.cancelled) ? data.cancelled : 0;
+    if (data.completedByMode && typeof data.completedByMode === 'object') {
+      for (const k of ['walk', 'drive', 'transit']) {
+        if (Number.isInteger(data.completedByMode[k]) && data.completedByMode[k] >= 0) d.completedByMode[k] = data.completedByMode[k];
+      }
+    }
     d.completed = Number.isInteger(data.completed) ? data.completed : 0;
     if (data.reasons && typeof data.reasons === 'object') d.reasons = { ...data.reasons };
     // Derived, never trusted from the payload: per-kind capacity accounting is

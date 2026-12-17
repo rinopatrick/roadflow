@@ -109,6 +109,7 @@ describe('shipped scenario reference solutions (issue #8)', () => {
     { factory: 'freightBottleneck', id: 'freight-bottleneck', idleMustFail: true, seconds: 300 },
     { factory: 'twoRiverbanks', id: 'two-riverbanks', idleMustFail: true, seconds: 600 },
     { factory: 'signalCorridor', id: 'signal-corridor', idleMustFail: true, seconds: 180 },
+    { factory: 'busLine', id: 'bus-line', idleMustFail: true, seconds: 360 },
   ];
   for (const { factory, id, idleMustFail, seconds } of shipped) {
     it(`${id} has a passing reference solution${idleMustFail ? ' and a failing idle' : ''}`, async () => {
@@ -141,7 +142,6 @@ describe('shipped scenario reference solutions (issue #8)', () => {
     const excluded = {
       noisyShortcut: 'satisfaction does not measurably respond within scenario timescales; premise needs satisfaction-system depth',
       nightIncident: 'road-closure events have no executable interpreter; premise needs the incident system',
-      busLine: 'transit lines have no player-facing implementation (issue #5)',
     };
     const content = await import('../src/content/scenarios.js');
     for (const [factory, reason] of Object.entries(excluded)) {

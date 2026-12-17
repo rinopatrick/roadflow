@@ -162,6 +162,7 @@ export function measureScenarioState(world) {
   }
   return {
     served: demand.completed,
+    transitServed: world.services?.demand?.completedByMode?.transit ?? 0,
     unmetFreight,
     trips: world.traffic?.stats?.trips ?? 0,
     level: world.eco?.level ?? 1,

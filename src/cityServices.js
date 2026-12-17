@@ -264,6 +264,10 @@ export class CityServices {
       return;
     }
     j.transit.stage = 'waiting';
+    // Rekey the vehicle identity while queueing/riding: the walking ped is
+    // gone, and a later zero-length final leg still needs the lookup intact.
+    j.vehicleId = 'atstop:' + j.id;
+    this.demand._vehicleJourney.set(j.vehicleId, j.id);
   }
 
   /** Passengers the buses dropped off start their last walking leg. */
@@ -275,6 +279,9 @@ export class CityServices {
       if (!j || j.state !== 'active' || !j.transit) continue;
       const dest = this.world.eco.buildings.get(j.destination);
       if (!dest) { this.demand.cancel(jid, 'deletedDestination'); continue; }
+      // Zero-length final leg: the stop IS the destination driveway —
+      // the passenger is already there and completes without a walking ped.
+      if (stopId === dest.drivewayNode) { this.completeJourney(j.vehicleId); continue; }
       const ped = this.world.pedestrians.spawn(stopId, dest.drivewayNode, j);
       if (!ped) { this.demand.cancel(jid, 'routeDestroyed'); continue; }
       j.transit.stage = 'toDest';
@@ -294,6 +301,21 @@ export class CityServices {
   _spawnJourneyVehicle(from, to, journey) {
     const transitChoice = this._chooseTransit(from, to);
     if (transitChoice) {
+      // Zero-length access leg: the stop IS the origin driveway. No walking
+      // ped exists to spawn (degenerate paths are refused), so the passenger
+      // joins the queue directly with a synthetic vehicle identity.
+      if (from === transitChoice.fromStop) {
+        if (!this.transit.enqueue(journey.id, transitChoice.fromStop, transitChoice.toStop, transitChoice.line.id)) {
+          this.demand.cancel(journey.id, 'transitFull');
+          return { id: 'void:' + journey.id };
+        }
+        journey.mode = 'transit';
+        journey.transit = {
+          stage: 'waiting', line: transitChoice.line.id,
+          fromStop: transitChoice.fromStop, toStop: transitChoice.toStop,
+        };
+        return { id: 'atstop:' + journey.id };
+      }
       const ped = this.world.pedestrians.spawn(from, transitChoice.fromStop, journey);
       if (ped) {
         journey.mode = 'transit';

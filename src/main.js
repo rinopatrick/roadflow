@@ -650,10 +650,15 @@ function nearestStopNode(wx, wy) {
 function toggleBusStop(wx, wy) {
   const n = nearestStopNode(wx, wy);
   if (!n) { toast('Bus stops go on road junctions and endpoints.', 'warn'); return; }
-  const placed = services.transit.toggleStop(n.id);
+  const exists = services.transit.stops.has(n.id);
+  const result = runCommand({
+    kind: exists ? COMMAND_KIND.REMOVE_BUS_STOP : COMMAND_KIND.PLACE_BUS_STOP,
+    nodeId: n.id,
+  });
+  if (!result) return;
   sfx.place();
-  toast(placed ? 'Bus stop placed — now click stops in order with the Bus line tool.'
-               : 'Bus stop removed.');
+  toast(exists ? 'Bus stop removed.'
+               : 'Bus stop placed — now click stops in order with the Bus line tool.');
 }
 
 function clickLineStop(wx, wy) {
@@ -669,10 +674,11 @@ function clickLineStop(wx, wy) {
 
 function finishLine() {
   if (lineDraft.length < 2) { lineDraft = []; return; }
-  const result = services.transit.createLine({ stops: [...lineDraft], headway: 60, buses: 2 });
-  if (!result.ok) { toast(result.reason ?? 'the line cannot run there', 'warn'); return; }
+  const stops = [...lineDraft];
+  const result = runCommand({ kind: COMMAND_KIND.CREATE_BUS_LINE, stops, headway: 60, buses: 2 });
+  if (!result) return; // runCommand already toasted the refusal; keep the draft for fixing
   sfx.place();
-  toast(`Bus line running: ${lineDraft.length} stops, a bus every 60s.`);
+  toast(`Bus line running: ${stops.length} stops, a bus every 60s.`);
   lineDraft = [];
 }
 
@@ -1356,6 +1362,6 @@ function refreshTransitPanel(now) {
 document.addEventListener('click', (e) => {
   const btn = e.target.closest?.('[data-remove-line]');
   if (!btn || !services?.transit) return;
-  services.transit.removeLine(btn.dataset.removeLine);
+  runCommand({ kind: COMMAND_KIND.REMOVE_BUS_LINE, lineId: btn.dataset.removeLine });
   toast('Bus line removed.');
 });

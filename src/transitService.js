@@ -26,22 +26,46 @@ export class TransitService {
     return !!findPath(this.net, a, b);
   }
 
+  /**
+   * Stop placement rule (S07.5): stops anchor to local/arterial lanes only —
+   * a node qualifies when at least one incident edge is a street or avenue.
+   * Highway ramps and motorways never take passengers.
+   */
+  stopAllowed(nodeId) {
+    const node = this.net.nodes.get(nodeId);
+    if (!node) return { ok: false, reason: 'no road node there' };
+    const edges = [...(node.edges ?? [])].map(id => this.net.edges.get(id)).filter(Boolean);
+    const ok = edges.some(e => e.cls === 'street' || e.cls === 'avenue');
+    return ok ? { ok: true } : { ok: false, reason: 'bus stops need a local road (street or avenue)' };
+  }
+
+  addStop(nodeId) {
+    if (this.stops.has(nodeId)) return { ok: false, reason: 'already a bus stop' };
+    const allowed = this.stopAllowed(nodeId);
+    if (!allowed.ok) return allowed;
+    this.stops.add(nodeId);
+    return { ok: true };
+  }
+
+  removeStop(nodeId) {
+    if (!this.stops.has(nodeId)) return { ok: false, reason: 'no bus stop there' };
+    this.stops.delete(nodeId);
+    // Lines that lose a stop keep serving the rest; a line that drops below
+    // the minimum dissolves honestly rather than haunting the network.
+    for (const line of [...this.lines.values()]) {
+      if (!line.stops.includes(nodeId)) continue;
+      line.stops = line.stops.filter(id => id !== nodeId);
+      line.queues.delete(nodeId);
+      if (line.stops.length < TRANSIT_LIMITS.minStops) this.removeLine(line.id);
+    }
+    return { ok: true };
+  }
+
   /** Place or remove a stop at a node. Returns true when a stop exists there after the call. */
   toggleStop(nodeId) {
-    if (this.stops.has(nodeId)) {
-      this.stops.delete(nodeId);
-      // Lines that lose a stop keep serving the rest; a line that drops below
-      // the minimum dissolves honestly rather than haunting the network.
-      for (const line of [...this.lines.values()]) {
-        if (!line.stops.includes(nodeId)) continue;
-        line.stops = line.stops.filter(id => id !== nodeId);
-        line.queues.delete(nodeId);
-        if (line.stops.length < TRANSIT_LIMITS.minStops) this.removeLine(line.id);
-      }
-      return false;
-    }
-    this.stops.add(nodeId);
-    return true;
+    if (this.stops.has(nodeId)) { this.removeStop(nodeId); return false; }
+    if (this.addStop(nodeId).ok) return true;
+    return false;
   }
 
   removeLine(lineId) {
@@ -187,6 +211,7 @@ export class TransitService {
   toJSON() {
     return {
       nextId: this._nextId,
+      stops: [...this.stops],
       lines: [...this.lines.values()].map(line => ({
         id: line.id, stops: [...line.stops], headway: line.headway,
         buses: line.buses, busesSpawned: line.busesSpawned, nextBusAt: line.nextBusAt,
@@ -199,6 +224,7 @@ export class TransitService {
 
   fromJSON(data = {}) {
     this.lines.clear();
+    this.stops = new Set((data.stops ?? []).filter(id => typeof id === 'string'));
     this._nextId = Number.isInteger(data.nextId) && data.nextId > 0 ? data.nextId : 1;
     lineSeq = this._nextId;
     for (const raw of Array.isArray(data.lines) ? data.lines : []) {

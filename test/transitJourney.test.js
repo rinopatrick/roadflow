@@ -107,4 +107,29 @@ const line = services.transit.createLine({ stops: [w.a.id, w.b.id, w.c.id], head
     const queued = line.line.queueAt(w.a.id).includes(j.id);
     assert.equal(queued, false, 'cancelled passengers never haunt the queue');
   });
+
+  it('a stop exactly at the driveway still rides — zero-length legs are real', () => {
+    const w = city();
+    // Buildings sit at y=35 near the road, but their driveways are junction
+    // nodes — the same nodes the stops anchor to. The walking legs are
+    // zero-length and must not break the chain (they did: spawn refused
+    // degenerate paths and the journey silently drove).
+    const home = w.eco.place('house', -280, 35);
+    const shop = w.eco.place('shop', 280, 35);
+    shop.stock.goods = 30;
+    const services = createCityServices(w);
+    const fromStop = w.net.nodes.get(home.drivewayNode) ? home.drivewayNode : null;
+    const toStop = shop.drivewayNode;
+    services.transit.toggleStop(fromStop);
+    services.transit.toggleStop(w.b.id);
+    services.transit.toggleStop(toStop);
+    const line = services.transit.createLine({ stops: [fromStop, w.b.id, toStop], headway: 30, buses: 2 });
+    assert.ok(line.ok, `line: ${line.reason ?? ''}`);
+    const j = services.demand.request({ kind: 'shopping', origin: home.id, destination: shop.id, now: 0 });
+    runFrames(services, w, 1);
+    const journey = services.demand.journeys.get(j.id);
+    assert.equal(journey.mode, 'transit', 'zero-length access legs still choose transit');
+    for (let t = 0; t < 600 && journey.state === 'active'; t += 1) runFrames(services, w, 1);
+    assert.equal(journey.state, 'completed', `zero-leg transit journey completes, state=${journey.state} stage=${journey.transit?.stage} cancel=${journey.cancelReason ?? '-'}`);
+  });
 });

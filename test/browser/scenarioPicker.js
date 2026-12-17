@@ -30,10 +30,10 @@ describe('scenario picker', () => {
         text: el.textContent,
       })));
     const ids = entries.map(e => e.id);
-    for (const expected of ['first-connection', 'congested-t', 'freight-bottleneck', 'two-riverbanks', 'signal-corridor']) {
+    for (const expected of ['first-connection', 'congested-t', 'freight-bottleneck', 'two-riverbanks', 'signal-corridor', 'bus-line']) {
       assert.ok(ids.includes(expected), `picker must list proven scenario ${expected}, got ${ids.join(',')}`);
     }
-    for (const excluded of ['noisy-shortcut', 'night-incident', 'bus-line']) {
+    for (const excluded of ['noisy-shortcut', 'night-incident']) {
       assert.ok(!ids.includes(excluded), `unproven scenario ${excluded} must stay out of the picker`);
     }
     const first = entries.find(e => e.id === 'first-connection');

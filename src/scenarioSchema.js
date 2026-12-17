@@ -9,6 +9,7 @@ export const ALLOWED_METRICS = [
   'level',
   'satisfaction',
   'cancelled',
+  'transitServed',
 ];
 
 export const ALLOWED_OPS = ['>=', '<=', '==', '>', '<'];
